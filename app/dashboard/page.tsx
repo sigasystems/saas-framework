@@ -1,37 +1,25 @@
-"use client";
+import { Suspense } from "react";
 
-import { useRouter } from "next/navigation";
-
-import { useAuthenticate } from "@better-auth-ui/react";
-
-import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { authClient } from "@/lib/auth-client";
+import { requireServerSession } from "@/lib/session";
 
-export default function Dashboard() {
-  const router = useRouter();
-  const { data: session } = useAuthenticate(authClient);
+import { DashboardClient } from "./dashboard-client";
 
-  if (!session) {
-    return (
-      <div className="my-auto flex justify-center">
-        <Spinner color="current" />
-      </div>
-    );
-  }
+async function AuthenticatedDashboard() {
+  const session = await requireServerSession("/dashboard");
+  return <DashboardClient email={session.user.email} />;
+}
 
-  async function handleSignOut() {
-    await authClient.signOut();
-    router.replace("/login");
-  }
-
+export default function DashboardPage() {
   return (
-    <div className="my-auto flex flex-col items-center gap-4">
-      <h1 className="text-2xl">Hello, {session.user.email}</h1>
-
-      <Button variant="outline" onClick={handleSignOut}>
-        Sign Out
-      </Button>
-    </div>
+    <Suspense
+      fallback={
+        <div className="">
+          <Spinner color="current" />
+        </div>
+      }
+    >
+      <AuthenticatedDashboard />
+    </Suspense>
   );
 }

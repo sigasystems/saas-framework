@@ -200,14 +200,14 @@ Check flags in both the route (to block it) and the menu (to hide it). Single-te
 
 ### Sprint 1: Foundation and Auth (P1)
 
-- [ ] Create project, TypeScript strict, ESLint, Prettier, Husky, commitlint
-- [ ] PR template, CI workflow, `.env.example`, Zod env validation
-- [ ] Docker Compose with Postgres
-- [ ] Logger (pino), request ID, secret redaction, `AppError` and central error handler
-- [ ] Prisma base schema and Better Auth setup
-- [ ] Email sender and templates (verification, reset, invite)
-- [ ] Auth screens: signup, login, verify, reset, logout
-- [ ] `middleware.ts` for route protection
+- [x] Create project, TypeScript strict, ESLint, Prettier, Husky, commitlint
+- [x] PR template, `.env.example`, Zod env validation
+- [ ] CI workflow, Docker Compose with Postgres (deferred)
+- [x] Logger (pino), request ID, secret redaction, `AppError` and central error handler
+- [x] Prisma base schema and Better Auth setup
+- [x] Email sender and templates (verification, reset; org invite added in Sprint 2)
+- [x] Auth screens: signup, login, verify, reset, logout
+- [x] `proxy.ts` (Next.js 16) + server session checks for route protection
 
 **Done when:** a user can sign up, verify email, log in and reset password. Logs show a request ID and hide secrets.
 

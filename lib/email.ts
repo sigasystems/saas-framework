@@ -1,5 +1,8 @@
 import nodemailer, { type Transporter } from "nodemailer";
 
+import { getEnv } from "@/lib/env";
+import { logger } from "@/lib/logger";
+
 type SendEmailParams = {
   to: string;
   subject: string;
@@ -19,7 +22,8 @@ type SendAuthEmailParams = {
 let cachedTransporter: Transporter | null = null;
 
 function getTransporter(): Transporter | null {
-  const host = process.env.SMTP_HOST?.trim();
+  const env = getEnv();
+  const host = env.SMTP_HOST?.trim();
   if (!host) {
     return null;
   }
@@ -28,14 +32,13 @@ function getTransporter(): Transporter | null {
     return cachedTransporter;
   }
 
-  const port = Number(process.env.SMTP_PORT || "587");
-  const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS;
+  const user = env.SMTP_USER?.trim();
+  const pass = env.SMTP_PASS;
 
   cachedTransporter = nodemailer.createTransport({
     host,
-    port,
-    secure: port === 465,
+    port: env.SMTP_PORT,
+    secure: env.SMTP_PORT === 465,
     ...(user && pass ? { auth: { user, pass } } : {}),
   });
 
@@ -53,25 +56,22 @@ function escapeHtml(value: string): string {
 
 /**
  * Send a transactional email via the configured SMTP server.
- * Falls back to a server warning in non-production when `SMTP_HOST` is unset.
+ * Logs a warning in non-production when `SMTP_HOST` is unset.
  */
 export async function sendEmail({ to, subject, text, html }: SendEmailParams) {
+  const env = getEnv();
   const transporter = getTransporter();
 
   if (!transporter) {
-    if (process.env.NODE_ENV === "production") {
+    if (env.NODE_ENV === "production") {
       throw new Error("SMTP_HOST is not configured");
     }
 
-    console.warn("[Email] SMTP_HOST is not set; skipping send.", {
-      to,
-      subject,
-      text,
-    });
+    logger.warn({ to, subject }, "SMTP_HOST is not set; skipping email send");
     return;
   }
 
-  const from = process.env.EMAIL_FROM || "no-reply@localhost";
+  const from = env.EMAIL_FROM ?? "no-reply@localhost";
 
   await transporter.sendMail({
     from,

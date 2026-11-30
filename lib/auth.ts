@@ -4,30 +4,35 @@ import { nextCookies } from "better-auth/next-js";
 
 import { prisma } from "@/lib/db";
 import { sendAuthEmail } from "@/lib/email";
+import { getEnv } from "@/lib/env";
+
+const env = getEnv();
 
 const socialProviders = {
-  ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+  ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
     ? {
         google: {
-          clientId: process.env.GOOGLE_CLIENT_ID,
-          clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+          clientId: env.GOOGLE_CLIENT_ID,
+          clientSecret: env.GOOGLE_CLIENT_SECRET,
         },
       }
     : {}),
-  // ...(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET
-  //   ? {
-  //       github: {
-  //         clientId: process.env.GITHUB_CLIENT_ID,
-  //         clientSecret: process.env.GITHUB_CLIENT_SECRET
-  //       }
-  //     }
-  //   : {})
+  ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+    ? {
+        github: {
+          clientId: env.GITHUB_CLIENT_ID,
+          clientSecret: env.GITHUB_CLIENT_SECRET,
+        },
+      }
+    : {}),
 };
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
+  secret: env.BETTER_AUTH_SECRET,
+  baseURL: env.BETTER_AUTH_URL ?? env.NEXT_PUBLIC_APP_URL,
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,
