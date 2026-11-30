@@ -1,5 +1,6 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 
+import { getEnv } from "@/lib/env";
 import { PrismaClient } from "@/lib/generated/prisma/client";
 
 const globalForPrisma = globalThis as unknown as {
@@ -7,8 +8,9 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 function createPrismaClient() {
+  const { DATABASE_URL } = getEnv();
   const adapter = new PrismaPg({
-    connectionString: process.env.DATABASE_URL,
+    connectionString: DATABASE_URL,
   });
 
   return new PrismaClient({ adapter });
