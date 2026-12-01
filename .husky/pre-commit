@@ -2,7 +2,7 @@
 
 echo "✨ Running staged checks..."
 
-npx lint-staged --allow-empty || exit 1
+npx lint-staged --allow-empty --relative --max-arg-length 4000 || exit 1
 
 npm run typecheck || {
   echo "❌ TypeScript errors found. Fix them before committing."

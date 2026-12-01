@@ -10,7 +10,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FieldDescription } from "@/components/ui/field";
-import { Spinner } from "@/components/ui/spinner";
 
 import { OpenEmailButton } from "./open-email-button";
 import { useIsHydrated } from "./use-is-hydrated";
@@ -79,7 +78,8 @@ export function VerifyEmail({ className }: VerifyEmailProps) {
               <Button
                 type="button"
                 variant="outline"
-                disabled={!email || isCoolingDown || isPending}
+                disabled={!email || isCoolingDown}
+                processing={isPending}
                 onClick={() => {
                   sendVerificationEmail({
                     email,
@@ -87,8 +87,6 @@ export function VerifyEmail({ className }: VerifyEmailProps) {
                   });
                 }}
               >
-                {isPending && <Spinner />}
-
                 {isCoolingDown
                   ? localization.auth.resendIn.replace("{{seconds}}", String(cooldown))
                   : localization.auth.resend}

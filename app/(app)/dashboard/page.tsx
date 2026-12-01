@@ -7,15 +7,22 @@ import { DashboardClient } from "./dashboard-client";
 
 async function AuthenticatedDashboard() {
   const session = await requireServerSession("/dashboard");
-  return <DashboardClient email={session.user.email} />;
+
+  return (
+    <DashboardClient
+      name={session.user.name}
+      email={session.user.email}
+      emailVerified={session.user.emailVerified}
+    />
+  );
 }
 
 export default function DashboardPage() {
   return (
     <Suspense
       fallback={
-        <div className="">
-          <Spinner color="current" />
+        <div className="flex min-h-[50vh] items-center justify-center">
+          <Spinner className="size-6" />
         </div>
       }
     >

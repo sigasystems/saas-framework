@@ -8,7 +8,6 @@ import { cn } from "cn";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 
 const subscribeToLocation = () => () => undefined;
 
@@ -56,8 +55,7 @@ export function ReauthenticationAction({
           {auth.localization.settings.reauthenticationDescription}
         </p>
       </div>
-      <Button disabled={signOut.isPending} onClick={handleReauthentication} size="sm">
-        {signOut.isPending ? <Spinner data-icon="inline-start" /> : null}
+      <Button onClick={handleReauthentication} processing={signOut.isPending} size="sm">
         {auth.localization.settings.reauthenticationAction}
       </Button>
     </div>

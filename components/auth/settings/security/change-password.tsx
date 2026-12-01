@@ -34,7 +34,6 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Spinner } from "@/components/ui/spinner";
 
 import { isAuthFormFieldInvalid, useAuthForm } from "../../auth-form";
 import { OpenEmailButton } from "../../open-email-button";
@@ -160,11 +159,10 @@ function SetPassword({ className }: { className?: string }) {
 
               <Button
                 size="sm"
-                disabled={isPending || !session?.user.email}
+                disabled={!session?.user.email}
+                processing={isPending}
                 onClick={handleSetPassword}
               >
-                {isPending && <Spinner />}
-
                 {useOtp ? emailOtp?.localization.sendCode : localization.auth.sendResetLink}
               </Button>
             </div>

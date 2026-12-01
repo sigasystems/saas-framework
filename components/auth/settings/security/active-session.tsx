@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { useAuth, useRevokeSession, useSession } from "@better-auth-ui/react";
 import type { Session } from "better-auth";
 import Bowser from "bowser";
@@ -8,6 +10,7 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Item,
   ItemActions,
@@ -56,55 +59,74 @@ export type ActiveSessionProps = {
  */
 export function ActiveSession({ activeSession }: ActiveSessionProps) {
   const { authClient, basePaths, localization, viewPaths, navigate } = useAuth();
+  const [confirmRevokeOpen, setConfirmRevokeOpen] = useState(false);
   const { data: session } = useSession(authClient, { refetchOnMount: false });
 
   const { mutate: revokeSession, isPending: isRevoking } = useRevokeSession(authClient, {
-    onSuccess: () => toast.success(localization.settings.revokeSessionSuccess),
+    onSuccess: () => {
+      setConfirmRevokeOpen(false);
+      toast.success(localization.settings.revokeSessionSuccess);
+    },
   });
 
   const isCurrentSession = activeSession.token === session?.session.token;
   const ua = activeSession.userAgent ? Bowser.parse(activeSession.userAgent) : undefined;
   const isMobile = ua?.platform.type === "mobile" || ua?.platform.type === "tablet";
+  const deviceLabel = `${ua?.browser.name || "Unknown Browser"}${ua?.os.name ? `, ${ua.os.name}` : ""}`;
 
   return (
-    <Item>
-      <ItemMedia variant="icon">{isMobile ? <Smartphone /> : <Monitor />}</ItemMedia>
-      <ItemContent>
-        <ItemTitle>
-          {ua?.browser.name || "Unknown Browser"}
-          {ua?.os.name ? `, ${ua.os.name}` : ""}
-        </ItemTitle>
-        {isCurrentSession ? (
-          <Badge variant="secondary">{localization.settings.currentSession}</Badge>
-        ) : (
-          <ItemDescription className="capitalize">
-            {timeAgo(activeSession.createdAt)}
-          </ItemDescription>
-        )}
-      </ItemContent>
-      <ItemActions>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            if (isCurrentSession) {
-              navigate({
-                to: `${basePaths.auth}/${viewPaths.auth.signOut}`,
-              });
-            } else {
-              revokeSession(activeSession);
+    <>
+      <Item>
+        <ItemMedia variant="icon">{isMobile ? <Smartphone /> : <Monitor />}</ItemMedia>
+        <ItemContent>
+          <ItemTitle>{deviceLabel}</ItemTitle>
+          {isCurrentSession ? (
+            <Badge variant="secondary">{localization.settings.currentSession}</Badge>
+          ) : (
+            <ItemDescription className="capitalize">
+              {timeAgo(activeSession.createdAt)}
+            </ItemDescription>
+          )}
+        </ItemContent>
+        <ItemActions>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              if (isCurrentSession) {
+                navigate({
+                  to: `${basePaths.auth}/${viewPaths.auth.signOut}`,
+                });
+              } else {
+                setConfirmRevokeOpen(true);
+              }
+            }}
+            disabled={isRevoking}
+            aria-label={
+              isCurrentSession ? localization.auth.signOut : localization.settings.revokeSession
             }
-          }}
-          disabled={isRevoking}
-          aria-label={
-            isCurrentSession ? localization.auth.signOut : localization.settings.revokeSession
-          }
-        >
-          {isRevoking ? <Spinner /> : isCurrentSession ? <LogOut /> : <X />}
+          >
+            {isRevoking ? <Spinner /> : isCurrentSession ? <LogOut /> : <X />}
 
-          {isCurrentSession ? localization.auth.signOut : localization.settings.revoke}
-        </Button>
-      </ItemActions>
-    </Item>
+            {isCurrentSession ? localization.auth.signOut : localization.settings.revoke}
+          </Button>
+        </ItemActions>
+      </Item>
+
+      {!isCurrentSession && (
+        <ConfirmDialog
+          open={confirmRevokeOpen}
+          onOpenChange={setConfirmRevokeOpen}
+          title={localization.settings.revokeSession}
+          description={`This will immediately sign out "${deviceLabel}".`}
+          confirmLabel={localization.settings.revoke}
+          cancelLabel={localization.settings.cancel}
+          processing={isRevoking}
+          onConfirm={() => {
+            revokeSession(activeSession);
+          }}
+        />
+      )}
+    </>
   );
 }

@@ -17,7 +17,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 
 type PendingAction = "other" | "all";
 
@@ -99,7 +98,7 @@ export function SessionActions(props: { hasOtherSessions: boolean }) {
               {localization.settings.cancel}
             </AlertDialogCancel>
             <Button
-              disabled={isPending}
+              processing={isPending}
               onClick={() => {
                 if (isEverywhere) {
                   revokeSessions.mutate();
@@ -110,7 +109,6 @@ export function SessionActions(props: { hasOtherSessions: boolean }) {
               type="button"
               variant={isEverywhere ? "destructive" : "default"}
             >
-              {isPending && <Spinner />}
               {isEverywhere
                 ? localization.settings.signOutEverywhere
                 : localization.settings.signOutOtherDevices}
