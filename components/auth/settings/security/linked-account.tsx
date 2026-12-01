@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import {
   type AuthSocialProvider,
   getAuthCallbackURL,
@@ -21,6 +23,7 @@ import { Link2, Link2Off, Plug } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Item,
@@ -59,6 +62,7 @@ function readAccountString(data: unknown, key: "login" | "username") {
 
 export function LinkedAccount({ account, canUnlink = true, provider }: LinkedAccountProps) {
   const { authClient, baseURL, localization } = useAuth();
+  const [confirmUnlinkOpen, setConfirmUnlinkOpen] = useState(false);
 
   const { data: accountInfo, isPending: isLoadingInfo } = useAccountInfo(authClient, {
     query: { accountId: account?.id ?? "" },
@@ -69,6 +73,7 @@ export function LinkedAccount({ account, canUnlink = true, provider }: LinkedAcc
   const unlinkAccount = useUnlinkAccount(authClient, {
     meta: { errorPresentation: "inline" },
     onError: (error) => {
+      setConfirmUnlinkOpen(false);
       if (!isReauthenticationRequiredError(error)) {
         const message = getAuthErrorMessage(error, localization);
         if (message) {
@@ -77,7 +82,10 @@ export function LinkedAccount({ account, canUnlink = true, provider }: LinkedAcc
         }
       }
     },
-    onSuccess: () => toast.success(localization.settings.accountUnlinked),
+    onSuccess: () => {
+      setConfirmUnlinkOpen(false);
+      toast.success(localization.settings.accountUnlinked);
+    },
   });
 
   const providerId = getProviderId(provider);
@@ -120,7 +128,7 @@ export function LinkedAccount({ account, canUnlink = true, provider }: LinkedAcc
               variant="outline"
               size="sm"
               onClick={() => {
-                unlinkAccount.mutate({ accountId: account.id });
+                setConfirmUnlinkOpen(true);
               }}
               disabled={unlinkAccount.isPending || !canUnlink}
               title={canUnlink ? undefined : localization.settings.lastAccountUnlinkingDisabled}
@@ -152,21 +160,36 @@ export function LinkedAccount({ account, canUnlink = true, provider }: LinkedAcc
         </ItemActions>
       </Item>
       {account && (
-        <Dialog
-          open={needsReauthentication}
-          onOpenChange={(nextOpen) => {
-            if (!nextOpen) unlinkAccount.reset();
-          }}
-        >
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle className="sr-only">
-                {localization.settings.reauthenticationTitle}
-              </DialogTitle>
-            </DialogHeader>
-            <ReauthenticationAction showTitle={false} />
-          </DialogContent>
-        </Dialog>
+        <>
+          <ConfirmDialog
+            open={confirmUnlinkOpen && !needsReauthentication}
+            onOpenChange={setConfirmUnlinkOpen}
+            title={localization.settings.unlinkProvider.replace("{{provider}}", providerName)}
+            description={`You will no longer be able to sign in with this ${providerName} account.`}
+            confirmLabel={localization.settings.unlinkProvider.replace("{{provider}}", "").trim()}
+            cancelLabel={localization.settings.cancel}
+            processing={unlinkAccount.isPending}
+            onConfirm={() => {
+              unlinkAccount.mutate({ accountId: account.id });
+            }}
+          />
+
+          <Dialog
+            open={needsReauthentication}
+            onOpenChange={(nextOpen) => {
+              if (!nextOpen) unlinkAccount.reset();
+            }}
+          >
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle className="sr-only">
+                  {localization.settings.reauthenticationTitle}
+                </DialogTitle>
+              </DialogHeader>
+              <ReauthenticationAction showTitle={false} />
+            </DialogContent>
+          </Dialog>
+        </>
       )}
     </>
   );

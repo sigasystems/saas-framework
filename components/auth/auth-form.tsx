@@ -16,12 +16,10 @@ import { type AnyFormApi, createFormHook, createFormHookContexts } from "@tansta
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
 
 import { AdditionalField, type AdditionalFieldProps } from "./additional-field";
 
 const { fieldContext, formContext, useFieldContext, useFormContext } = createFormHookContexts();
-
 const DEFAULT_AUTH_FORM_SERVER_ERROR = "Unable to submit this form. Try again.";
 
 export function focusFirstInvalidAuthFormControl(form: HTMLFormElement) {
@@ -35,11 +33,8 @@ export function focusFirstInvalidAuthFormControl(form: HTMLFormElement) {
 function AuthFormFieldError({ id }: { id?: string }) {
   const field = useFieldContext<unknown>();
   const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
   if (!isInvalid) return null;
-
   const errors = getFormFieldErrors(field.state.meta.errors);
-
   return errors.length > 0 ? <FieldError id={id} errors={errors} /> : null;
 }
 
@@ -221,18 +216,22 @@ function AuthFormSubmitButton({
 
   return (
     <form.Subscribe selector={(state) => [state.isSubmitting, state.isValidating] as const}>
-      {([isSubmitting, isValidating]) => (
-        <Button
-          {...props}
-          aria-busy={isPending || isSubmitting || undefined}
-          aria-disabled={disabled || isPending || isSubmitting || isValidating || undefined}
-          disabled={disabled || isPending || isSubmitting || isValidating}
-          type="submit"
-        >
-          {isPending || isSubmitting ? <Spinner data-icon="inline-start" /> : null}
-          {children}
-        </Button>
-      )}
+      {([isSubmitting, isValidating]) => {
+        const isProcessing = Boolean(isPending || isSubmitting);
+        const isDisabled = Boolean(disabled || isProcessing || isValidating);
+
+        return (
+          <Button
+            {...props}
+            aria-disabled={isDisabled || undefined}
+            disabled={disabled || isValidating}
+            processing={isProcessing}
+            type="submit"
+          >
+            {children}
+          </Button>
+        );
+      }}
     </form.Subscribe>
   );
 }

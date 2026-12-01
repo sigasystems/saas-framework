@@ -213,8 +213,8 @@ Check flags in both the route (to block it) and the menu (to hide it). Single-te
 
 ### Sprint 2: Organizations, Roles, Audit (P1)
 
-- [ ] Better Auth organization plugin: create organization, active organization, invites, members
-- [ ] Member and invite screens
+- [x] Better Auth organization plugin: create organization, active organization, invites, members
+- [x] Member and invite screens
 - [ ] `core/permissions`: permission catalog, `can()`, `PermissionProvider`, static roles
 - [ ] Central tenant filter in the repository layer
 - [ ] Audit log table, `audit.log()` helper, admin screen with filters
