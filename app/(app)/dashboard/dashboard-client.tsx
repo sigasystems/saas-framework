@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { useSignOut } from "@better-auth-ui/react";
+import type { OrganizationAuthClient } from "@better-auth-ui/core/plugins/organization";
+import { useAuth, useSession, useSignOut } from "@better-auth-ui/react";
 import { useActiveOrganization } from "@better-auth-ui/react/plugins/organization";
 import {
   ArrowUpRight,
@@ -19,29 +19,37 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { authClient } from "@/lib/auth-client";
+import { Spinner } from "@/components/ui/spinner";
+import { useDialog } from "@/hooks/use-dialog";
 
-type DashboardClientProps = {
-  name: string;
-  email: string;
-  emailVerified: boolean;
-};
-
-export function DashboardClient({ name, email, emailVerified }: DashboardClientProps) {
+export function DashboardClient() {
   const router = useRouter();
-  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
+  const { authClient } = useAuth<OrganizationAuthClient>();
+  const { data: session, isPending: isSessionPending } = useSession(authClient);
   const { data: activeOrganization } = useActiveOrganization(authClient);
+  const { confirm } = useDialog();
 
-  const { mutate: signOut, isPending: isSigningOut } = useSignOut(authClient, {
+  const { mutateAsync: signOut, isPending: isSigningOut } = useSignOut(authClient, {
     onSuccess: () => {
-      setConfirmSignOutOpen(false);
       router.replace("/login");
       router.refresh();
     },
   });
 
-  const displayName = name.trim() || email;
+  if (!session?.user) {
+    if (isSessionPending) {
+      return (
+        <div className="flex min-h-[40vh] items-center justify-center">
+          <Spinner className="size-6" />
+        </div>
+      );
+    }
+
+    return null;
+  }
+
+  const { name, email, emailVerified } = session.user;
+  const displayName = name?.trim() || email;
 
   const quickSteps = [
     {
@@ -100,7 +108,15 @@ export function DashboardClient({ name, email, emailVerified }: DashboardClientP
               size="sm"
               processing={isSigningOut}
               onClick={() => {
-                setConfirmSignOutOpen(true);
+                void confirm({
+                  title: "Sign out of your account?",
+                  description: "You will need to sign in again to access your workspace.",
+                  confirmLabel: "Sign out",
+                  variant: "default",
+                  onConfirm: async () => {
+                    await signOut();
+                  },
+                });
               }}
             >
               {!isSigningOut && <LogOut data-icon="inline-start" />}
@@ -109,19 +125,6 @@ export function DashboardClient({ name, email, emailVerified }: DashboardClientP
           </div>
         </CardHeader>
       </Card>
-
-      <ConfirmDialog
-        open={confirmSignOutOpen}
-        onOpenChange={setConfirmSignOutOpen}
-        title="Sign out of your account?"
-        description="You will need to sign in again to access your workspace."
-        confirmLabel="Sign out"
-        variant="default"
-        processing={isSigningOut}
-        onConfirm={() => {
-          signOut();
-        }}
-      />
 
       {/* Summary Metrics */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
