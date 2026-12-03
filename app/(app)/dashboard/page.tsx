@@ -6,15 +6,9 @@ import { requireServerSession } from "@/lib/session";
 import { DashboardClient } from "./dashboard-client";
 
 async function AuthenticatedDashboard() {
-  const session = await requireServerSession("/dashboard");
+  await requireServerSession("/dashboard");
 
-  return (
-    <DashboardClient
-      name={session.user.name}
-      email={session.user.email}
-      emailVerified={session.user.emailVerified}
-    />
-  );
+  return <DashboardClient />;
 }
 
 export default function DashboardPage() {
