@@ -1,11 +1,15 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { organization } from "better-auth/plugins";
+import { admin, organization } from "better-auth/plugins";
 
+import { logAudit } from "@/lib/audit";
+import { ac } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db";
 import { sendAuthEmail } from "@/lib/email";
 import { getEnv } from "@/lib/env";
+import { logger } from "@/lib/logger";
 
 const env = getEnv();
 const appBaseUrl = (
@@ -33,10 +37,62 @@ const socialProviders = {
     : {}),
 };
 
+const AUDITED_PATH_PREFIXES = [
+  "/sign-in",
+  "/sign-up",
+  "/sign-out",
+  "/reset-password",
+  "/organization/",
+  "/admin/",
+];
+
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
+  logger: {
+    level: env.NODE_ENV === "production" ? "warn" : "debug",
+    log(level, message, ...args) {
+      logger[level]({ source: "better-auth", args }, message);
+    },
+  },
+  hooks: {
+    after: createAuthMiddleware(async (ctx) => {
+      if (!AUDITED_PATH_PREFIXES.some((prefix) => ctx.path.startsWith(prefix))) {
+        return;
+      }
+      if (ctx.context.returned instanceof Error) {
+        return;
+      }
+
+      const session = ctx.context.session ?? ctx.context.newSession;
+      const body = (ctx.body ?? {}) as Record<string, unknown>;
+      const targetId =
+        typeof body.userId === "string"
+          ? body.userId
+          : typeof body.roleName === "string"
+            ? body.roleName
+            : typeof body.invitationId === "string"
+              ? body.invitationId
+              : null;
+
+      await logAudit({
+        actorId: session?.user?.id ?? null,
+        actorEmail: session?.user?.email ?? (typeof body.email === "string" ? body.email : null),
+        organizationId:
+          (session?.session as { activeOrganizationId?: string | null } | undefined)
+            ?.activeOrganizationId ??
+          (typeof body.organizationId === "string" ? body.organizationId : null),
+        action: ctx.path.replace(/^\//, "").replaceAll("/", "."),
+        targetId,
+        ipAddress:
+          ctx.headers?.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+          ctx.headers?.get("x-real-ip") ??
+          null,
+        userAgent: ctx.headers?.get("user-agent") ?? null,
+      });
+    }),
+  },
   secret: env.BETTER_AUTH_SECRET,
   baseURL: appBaseUrl,
   account: {
@@ -87,6 +143,10 @@ export const auth = betterAuth({
   ...(Object.keys(socialProviders).length > 0 ? { socialProviders } : {}),
   plugins: [
     organization({
+      ac,
+      dynamicAccessControl: {
+        enabled: true,
+      },
       async sendInvitationEmail(data) {
         const inviterName = data.inviter.user.name || data.inviter.user.email;
         const inviteUrl = `${appBaseUrl}/accept-invitation?invitationId=${encodeURIComponent(data.id)}`;
@@ -111,6 +171,7 @@ export const auth = betterAuth({
         });
       },
     }),
+    admin(),
     nextCookies(),
   ],
 });

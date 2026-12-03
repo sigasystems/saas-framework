@@ -18,6 +18,10 @@ model User {
   email         String
   emailVerified Boolean   @default(false)
   image         String?
+  role          String?   @default("user")
+  banned        Boolean?  @default(false)
+  banReason     String?
+  banExpires    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
@@ -42,6 +46,7 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   activeOrganizationId String?
+  impersonatedBy       String?
 
   @@unique([token])
   @@index([userId])
@@ -87,8 +92,9 @@ model Organization {
   logo        String?
   createdAt   DateTime
   metadata    String?
-  members     Member[]
-  invitations Invitation[]
+  members           Member[]
+  invitations       Invitation[]
+  organizationRoles OrganizationRole[]
 
   @@unique([slug])
   @@map("organization")
@@ -123,4 +129,37 @@ model Invitation {
   @@index([organizationId])
   @@index([email])
   @@map("invitation")
+}
+
+model OrganizationRole {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           String
+  permission     String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime?    @updatedAt
+
+  @@index([organizationId])
+  @@index([role])
+  @@map("organizationRole")
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  actorId        String?
+  actorEmail     String?
+  organizationId String?
+  action         String
+  targetId       String?
+  ipAddress      String?
+  userAgent      String?
+  metadata       String?
+  createdAt      DateTime @default(now())
+
+  @@index([actorId])
+  @@index([organizationId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("auditLog")
 }

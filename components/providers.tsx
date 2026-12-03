@@ -35,7 +35,46 @@ export function Providers({ children }: { children: ReactNode }) {
         redirectTo="/dashboard"
         socialProviders={["google"]}
         emailAndPassword={{ enabled: true, requireEmailVerification: true }}
-        plugins={[organizationPlugin()]}
+        plugins={[
+          organizationPlugin({
+            dynamicAccessControl: {
+              enabled: true,
+              permissions: {
+                organization: {
+                  label: "Organization Settings",
+                  actions: {
+                    update: "Edit organization",
+                    delete: "Delete organization",
+                  },
+                },
+                member: {
+                  label: "Team Members",
+                  actions: {
+                    create: "Add members",
+                    update: "Change member roles",
+                    delete: "Remove members",
+                  },
+                },
+                invitation: {
+                  label: "Invitations",
+                  actions: {
+                    create: "Send invitations",
+                    cancel: "Cancel invitations",
+                  },
+                },
+                ac: {
+                  label: "Roles & Permissions",
+                  actions: {
+                    create: "Create roles",
+                    read: "View roles",
+                    update: "Edit roles",
+                    delete: "Delete roles",
+                  },
+                },
+              },
+            },
+          }),
+        ]}
         navigate={({ to, replace }) => {
           if (replace) {
             router.replace(to);
