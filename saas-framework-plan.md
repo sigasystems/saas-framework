@@ -215,10 +215,10 @@ Check flags in both the route (to block it) and the menu (to hide it). Single-te
 
 - [x] Better Auth organization plugin: create organization, active organization, invites, members
 - [x] Member and invite screens
-- [ ] `core/permissions`: permission catalog, `can()`, `PermissionProvider`, static roles
-- [ ] Central tenant filter in the repository layer
-- [ ] Audit log table, `audit.log()` helper, admin screen with filters
-- [ ] Admin panel basics (users, organizations)
+- [x] Dynamic roles & permissions (Better Auth organization `dynamicAccessControl`)
+- [x] Central tenant filter in the repository layer (`getTenantDb()` in `lib/tenant-db.ts`)
+- [x] Audit log table, `logAudit()` helper via Better Auth hooks, admin screen
+- [x] Admin panel basics (Better Auth `admin` plugin: users, organizations, impersonation)
 - [ ] `posts` example module showing the full pattern
 - [ ] Tests: auth flows, tenant isolation (tenant A cannot read tenant B), permission checks
 
@@ -230,7 +230,7 @@ Check flags in both the route (to block it) and the menu (to hide it). Single-te
 - [ ] Feature flags wired in routes and menus
 - [ ] Docs: README quickstart, architecture, "add a module", "create a new project from this", release checklist
 - [ ] Tag `v1.0.0`, add `CHANGELOG.md`
-- [ ] Custom roles module (stretch): build only if the above is done
+- [x] Custom roles module (covered via Better Auth `dynamicAccessControl`)
 
 **Done when:** a new project can be started from the docs alone, and the release checklist passes.
 

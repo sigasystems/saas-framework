@@ -28,7 +28,11 @@ export function ErrorToaster() {
       if (getAuthErrorPresentation(query.meta) !== "toast") return;
 
       if (getAuthErrorCode(error) === "EMAIL_NOT_VERIFIED") return;
-      const message = getAuthErrorMessage(error, localization);
+      const errorCode = getAuthErrorCode(error);
+      const message =
+        errorCode === "BANNED_USER" || errorCode === "USER_BANNED"
+          ? "Your account has been suspended by an administrator. Please contact support for assistance."
+          : getAuthErrorMessage(error, localization);
       if (message) {
         console.error("[Better Auth UI]", error);
         toast.error(message);
@@ -55,7 +59,11 @@ export function ErrorToaster() {
       ) {
         return;
       }
-      const message = getAuthErrorMessage(error, localization, mutation.options.mutationKey);
+      const errorCode = getAuthErrorCode(error);
+      const message =
+        errorCode === "BANNED_USER" || errorCode === "USER_BANNED"
+          ? "Your account has been suspended by an administrator. Please contact support for assistance."
+          : getAuthErrorMessage(error, localization, mutation.options.mutationKey);
       if (message) {
         console.error("[Better Auth UI]", error);
         toast.error(message);

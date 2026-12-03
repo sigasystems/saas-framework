@@ -43,6 +43,26 @@ export async function requireServerSession(redirectTo?: string) {
   return session;
 }
 
+const ADMIN_ROLES = new Set(["admin", "superadmin"]);
+
+export function isAdminRole(role?: string | null): boolean {
+  return Boolean(role && ADMIN_ROLES.has(role));
+}
+
+/**
+ * Require a verified server session with an admin/superadmin role.
+ * Non-admin users are redirected to `/dashboard`.
+ */
+export async function requireAdminSession(redirectTo = "/admin") {
+  const session = await requireServerSession(redirectTo);
+
+  if (!isAdminRole((session.user as { role?: string | null }).role)) {
+    redirect("/dashboard");
+  }
+
+  return session;
+}
+
 /**
  * Resolve the verified tenant context (`userId`, `organizationId`, `role`) for
  * multi-org users on the server.

@@ -3,22 +3,23 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
+import { useSession } from "@better-auth-ui/react";
 import { useActiveOrganization } from "@better-auth-ui/react/plugins/organization";
 import { cn } from "cn";
 import {
-  Building2,
+  History,
   LayoutDashboard,
   type LucideIcon,
   Menu,
   Settings,
-  Shield,
+  ShieldAlert,
   Sparkles,
-  User2,
   Users,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import { OrganizationSwitcher } from "@/components/auth/organization/organization-switcher";
 import { UserButton } from "@/components/auth/user/user-button";
@@ -60,6 +61,12 @@ function getPageHeader(pathname: string) {
       description: "Update your profile details and email address.",
     };
   }
+  if (pathname.startsWith("/organization/audit")) {
+    return {
+      title: "Audit Log",
+      description: "Review recent security and workspace activity for this organization.",
+    };
+  }
   if (pathname.startsWith("/organization/people")) {
     return {
       title: "Members & Invites",
@@ -70,6 +77,12 @@ function getPageHeader(pathname: string) {
     return {
       title: "Organization Settings",
       description: "Update your organization profile, logo, and workspace options.",
+    };
+  }
+  if (pathname.startsWith("/admin")) {
+    return {
+      title: "Super Admin",
+      description: "Platform-wide user management, moderation, and organization overview.",
     };
   }
   return {
@@ -129,8 +142,15 @@ function SidebarNav({
 
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
+  const { data: session } = useSession(authClient);
   const { data: activeOrganization } = useActiveOrganization(authClient);
+  const userRole = (session?.user as { role?: string | null } | undefined)?.role;
+  const isAdmin = userRole === "admin" || userRole === "superadmin";
+  const impersonatedBy = (session?.session as { impersonatedBy?: string | null } | undefined)
+    ?.impersonatedBy;
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -166,6 +186,11 @@ export function AppShell({ children }: AppShellProps) {
                 label: "Org Settings",
                 icon: Settings,
               },
+              {
+                href: "/organization/audit",
+                label: "Audit Log",
+                icon: History,
+              },
             ]
           : []),
       ],
@@ -175,21 +200,25 @@ export function AppShell({ children }: AppShellProps) {
       items: [
         {
           href: "/settings/account",
-          label: "Profile & Email",
-          icon: User2,
-        },
-        {
-          href: "/settings/security",
-          label: "Security",
-          icon: Shield,
-        },
-        {
-          href: "/settings/organizations",
-          label: "All Workspaces",
-          icon: Building2,
+          label: "Settings",
+          icon: Settings,
         },
       ],
     },
+    ...(isAdmin
+      ? [
+          {
+            label: "Platform",
+            items: [
+              {
+                href: "/admin",
+                label: "Super Admin",
+                icon: ShieldAlert,
+              },
+            ],
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -272,7 +301,39 @@ export function AppShell({ children }: AppShellProps) {
           )}
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">
+          {impersonatedBy ? (
+            <div className="text-foreground mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                  You are currently impersonating{" "}
+                  <span className="font-semibold">{session?.user?.email}</span>.
+                </span>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                processing={stoppingImpersonation}
+                onClick={async () => {
+                  setStoppingImpersonation(true);
+                  const { error } = await authClient.admin.stopImpersonating();
+                  setStoppingImpersonation(false);
+                  if (error) {
+                    toast.error(error.message ?? "Failed to stop impersonating");
+                    return;
+                  }
+                  toast.success("Returned to your admin session");
+                  router.push("/admin");
+                  router.refresh();
+                }}
+              >
+                Stop impersonating
+              </Button>
+            </div>
+          ) : null}
+          {children}
+        </main>
       </div>
     </div>
   );

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 
 import { Organization } from "@/components/auth/organization/organization";
 
-const ORGANIZATION_VIEWS = ["settings", "people"] as const;
+const ORGANIZATION_VIEWS = ["settings", "people", "roles", "teams"] as const;
 
 export function generateStaticParams() {
   return ORGANIZATION_VIEWS.map((view) => ({ view }));
