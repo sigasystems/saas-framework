@@ -18,11 +18,12 @@ model User {
   email         String
   emailVerified Boolean   @default(false)
   image         String?
-  role          String?   @default("user")
-  banned        Boolean?  @default(false)
-  banReason     String?
-  banExpires    DateTime?
-  createdAt     DateTime  @default(now())
+  role             String?   @default("user")
+  banned           Boolean?  @default(false)
+  banReason        String?
+  banExpires       DateTime?
+  stripeCustomerId String?
+  createdAt        DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
   accounts      Account[]
@@ -162,4 +163,28 @@ model AuditLog {
   @@index([action])
   @@index([createdAt])
   @@map("auditLog")
+}
+
+model Subscription {
+  id                   String    @id
+  plan                 String
+  referenceId          String
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  status               String?   @default("incomplete")
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  cancelAtPeriodEnd    Boolean?  @default(false)
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  seats                Int?
+  billingInterval      String?
+  stripeScheduleId     String?
+
+  @@index([referenceId])
+  @@index([stripeCustomerId])
+  @@map("subscription")
 }

@@ -120,7 +120,7 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
   return (
     <Tabs value={selectedView} className={cn("w-full gap-4 md:gap-6", className)}>
       <div className={cn(hideNav && "hidden")}>
-        <TabsList aria-label={localization.settings.settings}>
+        <TabsList aria-label={localization.settings.settings} className="hidden">
           <TabsTrigger
             value="settings"
             className="gap-1"

@@ -226,9 +226,9 @@ Check flags in both the route (to block it) and the menu (to hide it). Single-te
 
 ### Sprint 3: Billing and Docs
 
-- [ ] Stripe hooks: plans, checkout, webhook handler, `subscription` table, `hasFeature()` helper (check whether Better Auth's Stripe plugin covers this before writing our own)
-- [ ] Feature flags wired in routes and menus
-- [ ] Docs: README quickstart, architecture, "add a module", "create a new project from this", release checklist
+- [x] Stripe hooks: plans, checkout, webhook handler, `subscription` table, `hasFeature()` helper (using Better Auth's `@better-auth/stripe` plugin)
+- [x] Feature flags wired in routes and menus (`/billing`, `lib/billing.ts`, `lib/features.ts`, Super Admin Subscriptions)
+- [x] Docs: README quickstart (extended `docs/` removed per project preference)
 - [ ] Tag `v1.0.0`, add `CHANGELOG.md`
 - [x] Custom roles module (covered via Better Auth `dynamicAccessControl`)
 

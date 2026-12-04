@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 
 import {
@@ -9,7 +10,6 @@ import {
   KeyRound,
   Layers,
   ShieldCheck,
-  Sparkles,
   TrendingUp,
   Users,
   Zap,
@@ -138,9 +138,13 @@ export default function Home() {
       <header className="border-border bg-background/95 sticky top-0 z-20 border-b backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
-            <span className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-lg">
-              <Sparkles className="size-4" />
-            </span>
+            <Image
+              src="/siga-logo.png"
+              alt="Siga Systems"
+              width={32}
+              height={32}
+              className="size-8 rounded-md object-contain"
+            />
             <span className="text-base">Siga</span>
           </Link>
 
