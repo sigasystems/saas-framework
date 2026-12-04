@@ -1,11 +1,14 @@
+import { stripe } from "@better-auth/stripe";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { admin, organization } from "better-auth/plugins";
+import Stripe from "stripe";
 
 import { logAudit } from "@/lib/audit";
 import { ac } from "@/lib/auth/permissions";
+import { getStripePlans, isStripeConfigured } from "@/lib/billing";
 import { prisma } from "@/lib/db";
 import { sendAuthEmail } from "@/lib/email";
 import { getEnv } from "@/lib/env";
@@ -172,6 +175,45 @@ export const auth = betterAuth({
       },
     }),
     admin(),
+    ...(isStripeConfigured() && env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET
+      ? [
+          stripe({
+            stripeClient: new Stripe(env.STRIPE_SECRET_KEY),
+            stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
+            createCustomerOnSignUp: true,
+            subscription: {
+              enabled: true,
+              plans: getStripePlans,
+              authorizeReference: async ({ user, referenceId, action }) => {
+                if (referenceId === user.id) {
+                  return true;
+                }
+
+                const member = await prisma.member.findFirst({
+                  where: {
+                    organizationId: referenceId,
+                    userId: user.id,
+                  },
+                });
+
+                if (!member) {
+                  return false;
+                }
+
+                if (
+                  action === "upgrade-subscription" ||
+                  action === "cancel-subscription" ||
+                  action === "restore-subscription"
+                ) {
+                  return member.role === "owner" || member.role === "admin";
+                }
+
+                return true;
+              },
+            },
+          }),
+        ]
+      : []),
     nextCookies(),
   ],
 });

@@ -127,6 +127,22 @@
   body {
     @apply bg-background text-foreground;
   }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href],
+  select:not(:disabled),
+  summary,
+  [type="checkbox"]:not(:disabled),
+  [type="radio"]:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  [role="button"][aria-disabled="true"],
+  select:disabled,
+  [type="checkbox"]:disabled,
+  [type="radio"]:disabled {
+    cursor: not-allowed;
+  }
   html {
     @apply font-sans;
   }

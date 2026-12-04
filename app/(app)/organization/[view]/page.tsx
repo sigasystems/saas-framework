@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 
 import { Organization } from "@/components/auth/organization/organization";
@@ -8,11 +9,7 @@ export function generateStaticParams() {
   return ORGANIZATION_VIEWS.map((view) => ({ view }));
 }
 
-export default async function OrganizationViewPage({
-  params,
-}: {
-  params: Promise<{ view: string }>;
-}) {
+async function OrganizationViewContent({ params }: { params: Promise<{ view: string }> }) {
   const { view } = await params;
 
   if (!ORGANIZATION_VIEWS.includes(view as (typeof ORGANIZATION_VIEWS)[number])) {
@@ -20,8 +17,22 @@ export default async function OrganizationViewPage({
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl">
+    <div className="w-full">
       <Organization path={view} />
     </div>
+  );
+}
+
+export default function OrganizationViewPage({ params }: { params: Promise<{ view: string }> }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="bg-card text-muted-foreground rounded-xl border p-6 text-sm">
+          Loading organization...
+        </div>
+      }
+    >
+      <OrganizationViewContent params={params} />
+    </Suspense>
   );
 }

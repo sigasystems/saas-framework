@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
@@ -9,13 +10,15 @@ import { useSession } from "@better-auth-ui/react";
 import { useActiveOrganization } from "@better-auth-ui/react/plugins/organization";
 import { cn } from "cn";
 import {
+  CreditCard,
   History,
   LayoutDashboard,
   type LucideIcon,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   ShieldAlert,
-  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -53,6 +56,12 @@ function getPageHeader(pathname: string) {
     return {
       title: "Workspaces",
       description: "Create organizations and respond to pending invitations.",
+    };
+  }
+  if (pathname.startsWith("/billing")) {
+    return {
+      title: "Billing & Plans",
+      description: "Manage your subscription, plan features, and Stripe billing portal.",
     };
   }
   if (pathname.startsWith("/settings")) {
@@ -95,18 +104,22 @@ function SidebarNav({
   groups,
   pathname,
   onNavigate,
+  collapsed = false,
 }: {
   groups: NavGroup[];
   pathname: string;
   onNavigate?: () => void;
+  collapsed?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-5">
       {groups.map((group) => (
         <div key={group.label} className="flex flex-col gap-1.5">
-          <p className="text-muted-foreground px-2.5 text-[11px] font-semibold tracking-wider uppercase">
-            {group.label}
-          </p>
+          {!collapsed && (
+            <p className="text-muted-foreground px-2.5 text-[11px] font-semibold tracking-wider uppercase">
+              {group.label}
+            </p>
+          )}
           <div className="flex flex-col gap-0.5">
             {group.items.map((item) => {
               const Icon = item.icon;
@@ -120,16 +133,18 @@ function SidebarNav({
                   key={item.href}
                   href={item.href}
                   onClick={onNavigate}
+                  title={item.label}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors",
+                    "flex items-center rounded-lg py-2 text-sm transition-colors",
+                    collapsed ? "justify-center px-2" : "gap-2.5 px-2.5",
                     isActive
                       ? "bg-primary/10 text-primary font-semibold"
                       : "text-muted-foreground hover:bg-muted/70 hover:text-foreground font-medium"
                   )}
                 >
                   <Icon className="size-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
+                  {!collapsed && <span className="truncate">{item.label}</span>}
                 </Link>
               );
             })}
@@ -144,6 +159,7 @@ export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
   const { data: session } = useSession(authClient);
   const { data: activeOrganization } = useActiveOrganization(authClient);
@@ -177,14 +193,19 @@ export function AppShell({ children }: AppShellProps) {
         ...(activeOrganization
           ? [
               {
-                href: "/organization/people",
-                label: "Members & Invites",
-                icon: Users,
-              },
-              {
                 href: "/organization/settings",
                 label: "Org Settings",
                 icon: Settings,
+              },
+              {
+                href: "/organization/roles",
+                label: "Roles & Permissions",
+                icon: ShieldAlert,
+              },
+              {
+                href: "/organization/people",
+                label: "Members & Invites",
+                icon: Users,
               },
               {
                 href: "/organization/audit",
@@ -200,8 +221,23 @@ export function AppShell({ children }: AppShellProps) {
       items: [
         {
           href: "/settings/account",
-          label: "Settings",
+          label: "Account",
           icon: Settings,
+        },
+        {
+          href: "/settings/security",
+          label: "Security",
+          icon: ShieldAlert,
+        },
+        {
+          href: "/settings/organizations",
+          label: "Organizations",
+          icon: LayoutDashboard,
+        },
+        {
+          href: "/billing",
+          label: "Billing & Plans",
+          icon: CreditCard,
         },
       ],
     },
@@ -212,8 +248,28 @@ export function AppShell({ children }: AppShellProps) {
             items: [
               {
                 href: "/admin",
-                label: "Super Admin",
+                label: "Overview",
                 icon: ShieldAlert,
+              },
+              {
+                href: "/admin?tab=users",
+                label: "Users",
+                icon: Users,
+              },
+              {
+                href: "/admin?tab=organizations",
+                label: "Organizations",
+                icon: LayoutDashboard,
+              },
+              {
+                href: "/admin?tab=subscriptions",
+                label: "Subscriptions",
+                icon: CreditCard,
+              },
+              {
+                href: "/admin?tab=audit",
+                label: "Audit Logs",
+                icon: History,
               },
             ],
           },
@@ -224,28 +280,76 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <div className="bg-muted/30 text-foreground flex min-h-svh flex-col md:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="border-border bg-card sticky top-0 hidden h-svh w-64 shrink-0 flex-col justify-between border-r p-4 md:flex">
+      <aside
+        className={cn(
+          "border-border bg-card sticky top-0 hidden h-svh shrink-0 flex-col justify-between border-r transition-all duration-200 md:flex",
+          sidebarCollapsed ? "w-16 p-2" : "w-64 p-4"
+        )}
+      >
         <div className="flex min-h-0 flex-col gap-5 overflow-y-auto">
-          <div className="flex items-center justify-between px-1.5">
-            <Link href="/" className="flex items-center gap-2.5 font-semibold tracking-tight">
-              <span className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-lg shadow-xs">
-                <Sparkles className="size-3.5" />
-              </span>
-              <span className="text-sm font-semibold">Siga</span>
+          <div
+            className={cn(
+              "flex items-center",
+              sidebarCollapsed ? "justify-center" : "justify-between px-1.5"
+            )}
+          >
+            <Link
+              href="/"
+              className="flex items-center gap-2.5 font-semibold tracking-tight"
+              title="Siga"
+            >
+              <Image
+                src="/siga-logo.png"
+                alt="Siga Systems"
+                width={28}
+                height={28}
+                className="size-7 shrink-0 rounded-md object-contain"
+              />
+              {!sidebarCollapsed && <span className="text-sm font-semibold">Siga</span>}
             </Link>
+            {!sidebarCollapsed && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setSidebarCollapsed(true)}
+                aria-label="Collapse sidebar"
+                title="Collapse sidebar"
+              >
+                <PanelLeftClose className="size-4" />
+              </Button>
+            )}
           </div>
 
-          <OrganizationSwitcher className="border-border bg-background hover:bg-muted/60 w-full justify-between rounded-lg border px-2.5 py-2" />
+          {sidebarCollapsed ? (
+            <div className="flex justify-center">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setSidebarCollapsed(false)}
+                aria-label="Expand sidebar"
+                title="Expand sidebar"
+              >
+                <PanelLeftOpen className="size-4" />
+              </Button>
+            </div>
+          ) : (
+            <OrganizationSwitcher className="border-border bg-background hover:bg-muted/60 w-full justify-between rounded-lg border px-2.5 py-2" />
+          )}
 
           <nav aria-label="Workspace navigation">
-            <SidebarNav groups={navGroups} pathname={pathname} />
+            <SidebarNav groups={navGroups} pathname={pathname} collapsed={sidebarCollapsed} />
           </nav>
         </div>
 
         <div className="flex flex-col gap-3 pt-4">
           <Separator />
           <UserButton
-            className="hover:bg-muted/60 w-full justify-start rounded-lg"
+            className={cn(
+              "hover:bg-muted/60 w-full rounded-lg",
+              sidebarCollapsed ? "justify-center px-0" : "justify-start"
+            )}
             side="top"
             align="start"
           />
@@ -256,7 +360,7 @@ export function AppShell({ children }: AppShellProps) {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar */}
         <header className="border-border bg-background/95 sticky top-0 z-20 border-b backdrop-blur-sm">
-          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex h-16 w-full items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <Button
                 type="button"
@@ -271,12 +375,10 @@ export function AppShell({ children }: AppShellProps) {
               </Button>
 
               <div className="min-w-0">
-                <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">
+                <h1 className="truncate text-sm font-semibold tracking-tight sm:text-lg">
                   {title}
                 </h1>
-                <p className="text-muted-foreground hidden truncate text-xs sm:block">
-                  {description}
-                </p>
+                <p className="text-muted-foreground truncate text-xs sm:text-sm">{description}</p>
               </div>
             </div>
 
@@ -301,7 +403,7 @@ export function AppShell({ children }: AppShellProps) {
           )}
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">
+        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
           {impersonatedBy ? (
             <div className="text-foreground mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm">
               <div className="flex items-center gap-2">
