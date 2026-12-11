@@ -1,13 +1,41 @@
 {
-  "name": "saas-framework",
+  "name": "siga-saas",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "bin": {
+    "siga-saas": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "app",
+    "components",
+    "core",
+    "hooks",
+    "lib",
+    "prisma",
+    "public",
+    ".env.example",
+    "components.json",
+    "next.config.ts",
+    "prisma.config.ts",
+    "proxy.ts",
+    "tsconfig.json"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
+    "build:pkg": "tsup",
     "start": "next start",
     "lint": "eslint",
-    "postinstall": "prisma generate",
     "prepare": "husky",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
@@ -73,6 +101,7 @@
     "prettier-plugin-tailwindcss": "^0.8.1",
     "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",
+    "tsup": "^9.0.0",
     "typescript": "^5"
   }
 }
