@@ -36,6 +36,22 @@ for (const item of itemsToCopy) {
 
   if (!fs.existsSync(src)) continue;
 
+  if (item === "package.json" && fs.existsSync(dest)) {
+    const templatePkg = JSON.parse(fs.readFileSync(src, "utf8"));
+    const targetPkg = JSON.parse(fs.readFileSync(dest, "utf8"));
+    targetPkg.scripts = { ...templatePkg.scripts, ...targetPkg.scripts };
+    targetPkg.dependencies = {
+      ...templatePkg.dependencies,
+      ...targetPkg.dependencies,
+    };
+    targetPkg.devDependencies = {
+      ...templatePkg.devDependencies,
+      ...targetPkg.devDependencies,
+    };
+    fs.writeFileSync(dest, JSON.stringify(targetPkg, null, 2) + "\n");
+    continue;
+  }
+
   fs.cpSync(src, dest, { recursive: true, force: false });
 }
 
