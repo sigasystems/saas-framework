@@ -39,6 +39,7 @@ for (const item of itemsToCopy) {
   if (item === "package.json" && fs.existsSync(dest)) {
     const templatePkg = JSON.parse(fs.readFileSync(src, "utf8"));
     const targetPkg = JSON.parse(fs.readFileSync(dest, "utf8"));
+    if (targetPkg.type === "commonjs") delete targetPkg.type;
     targetPkg.scripts = { ...templatePkg.scripts, ...targetPkg.scripts };
     targetPkg.dependencies = {
       ...templatePkg.dependencies,
