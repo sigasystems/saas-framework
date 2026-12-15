@@ -10,6 +10,7 @@ import {
 } from "@better-auth-ui/core/plugins/organization";
 import { useAuth, useAuthPlugin } from "@better-auth-ui/react";
 import {
+  useActiveOrganization,
   useCancelInvitation,
   useHasPermission,
   useListOrganizationInvitations,
@@ -54,6 +55,7 @@ import { OrganizationTableRowSkeleton } from "./organization-table-row-skeleton"
 import { OrganizationTableSelectAll } from "./organization-table-selection";
 import { useOrganizationTableState } from "./organization-table-state";
 import { OrganizationTableViewOptions } from "./organization-table-view-options";
+import { useOrganizationRoleLabels } from "./use-organization-role-labels";
 
 const invitationColumnHelper = createOrganizationColumnHelper<Invitation>();
 const invitationColumns = invitationColumnHelper.columns([
@@ -98,15 +100,26 @@ export function OrganizationInvitations({
   ...props
 }: OrganizationInvitationsProps & ComponentProps<"div">) {
   const { authClient, localization } = useAuth<OrganizationAuthClient>();
-  const { localization: organizationLocalization, roles } = useAuthPlugin(organizationPlugin);
-  const { data: invitations, isPending: invitationsPending } =
-    useListOrganizationInvitations(authClient);
+  const { localization: organizationLocalization } = useAuthPlugin(organizationPlugin);
+  const { data: activeOrganization } = useActiveOrganization(authClient);
+  const mergedRoles = useOrganizationRoleLabels(activeOrganization?.id);
+  const { data: invitations, isPending: invitationsPending } = useListOrganizationInvitations(
+    authClient,
+    {
+      query: { organizationId: activeOrganization?.id },
+      enabled: Boolean(activeOrganization?.id),
+    }
+  );
 
   const canInvite = useHasPermission(authClient, {
+    organizationId: activeOrganization?.id,
     permissions: { invitation: ["create"] },
+    enabled: Boolean(activeOrganization?.id),
   });
   const canCancel = useHasPermission(authClient, {
+    organizationId: activeOrganization?.id,
     permissions: { invitation: ["cancel"] },
+    enabled: Boolean(activeOrganization?.id),
   });
 
   const isPending = invitationsPending || canCancel.isPending;
@@ -251,7 +264,7 @@ export function OrganizationInvitations({
                   {organizationLocalization.all}
                 </DropdownMenuRadioItem>
 
-                {Object.entries(roles).map(([key, label]) => (
+                {Object.entries(mergedRoles).map(([key, label]) => (
                   <DropdownMenuRadioItem key={key} value={key}>
                     {label} (
                     {roleFacetRows?.filter((row) => hasMemberRole(row.original.role, key)).length ??
@@ -328,7 +341,7 @@ export function OrganizationInvitations({
             {roleFilter !== "all" && (
               <Badge variant="secondary" className="gap-1">
                 {organizationLocalization.role}:{" "}
-                <span className="capitalize">{roles[roleFilter] ?? roleFilter}</span>
+                <span className="capitalize">{mergedRoles[roleFilter] ?? roleFilter}</span>
                 <Button
                   aria-label={organizationLocalization.clear}
                   className="text-muted-foreground size-4 rounded-sm"

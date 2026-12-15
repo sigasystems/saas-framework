@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { AppError } from "@/core/errors";
 import { auth } from "@/lib/auth";
+import type { OrganizationPermissions } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db";
 
 export type OrgContext = {
@@ -107,4 +108,46 @@ export async function requireOrgContext(): Promise<OrgContext> {
     organizationId,
     role: membership.role,
   };
+}
+
+/**
+ * Check whether the current user holds the given organization permissions
+ * (evaluated via Better Auth, supporting both built-in and custom roles).
+ */
+export async function hasOrgPermission(
+  permissions: OrganizationPermissions,
+  organizationId?: string
+): Promise<boolean> {
+  const requestHeaders = await headers();
+
+  try {
+    const result = await auth.api.hasPermission({
+      headers: requestHeaders,
+      body: {
+        ...(organizationId ? { organizationId } : {}),
+        permissions,
+      },
+    });
+
+    return result.success;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Require an authenticated organization context AND the specified Better Auth permissions.
+ * Throws `AppError.unauthorized()` or `AppError.forbidden()` on failure.
+ */
+export async function requireOrgPermission(
+  permissions: OrganizationPermissions
+): Promise<OrgContext> {
+  const context = await requireOrgContext();
+  const allowed = await hasOrgPermission(permissions, context.organizationId);
+
+  if (!allowed) {
+    throw AppError.forbidden();
+  }
+
+  return context;
 }

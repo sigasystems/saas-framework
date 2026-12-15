@@ -58,6 +58,12 @@ const eslintConfig = defineConfig([
       "react/jsx-curly-brace-presence": ["warn", { props: "never", children: "never" }],
     },
   },
+  {
+    files: ["cli.ts"],
+    rules: {
+      "no-console": "off",
+    },
+  },
   prettier,
   // Override default ignores of eslint-config-next.
   globalIgnores([
@@ -65,6 +71,9 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "dist/**",
+    "lib/generated/**",
+    "coverage/**",
     "next-env.d.ts",
   ]),
 ]);

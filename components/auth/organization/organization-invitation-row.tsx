@@ -30,6 +30,7 @@ import {
   type OrganizationSelectableRow,
   OrganizationTableSelectRow,
 } from "./organization-table-selection";
+import { useOrganizationRoleLabels } from "./use-organization-role-labels";
 
 export type OrganizationInvitationRowProps = {
   columnIds: readonly string[];
@@ -54,12 +55,13 @@ export function OrganizationInvitationRow({
   const {
     modelFields: { invitation: invitationFields },
     localization: organizationLocalization,
-    roles,
   } = useAuthPlugin(organizationPlugin);
+  const mergedRoles = useOrganizationRoleLabels(invitation.organizationId);
 
   const { data: cancelInvitationPermission, isPending: cancelPermissionPending } = useHasPermission(
     authClient,
     {
+      organizationId: invitation.organizationId,
       permissions: { invitation: ["cancel"] },
     }
   );
@@ -73,6 +75,7 @@ export function OrganizationInvitationRow({
   const { data: inviteMemberPermission, isPending: invitePermissionPending } = useHasPermission(
     authClient,
     {
+      organizationId: invitation.organizationId,
       permissions: { invitation: ["create"] },
     }
   );
@@ -84,7 +87,7 @@ export function OrganizationInvitationRow({
     onSuccess: () => toast.success(organizationLocalization.invitationResent),
   });
 
-  const roleLabel = memberRoleLabels(invitation.role, roles).join(", ");
+  const roleLabel = memberRoleLabels(invitation.role, mergedRoles).join(", ");
 
   const statusLabel = organizationLocalization[invitation.status];
 

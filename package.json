@@ -6,9 +6,9 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs",
-      "require": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "require": "./dist/index.js"
     }
   },
   "bin": {
@@ -21,10 +21,15 @@
     "core",
     "hooks",
     "lib",
+    "!lib/generated/**",
     "prisma",
     "public",
     ".env.example",
+    ".prettierignore",
+    ".prettierrc",
+    "commitlint.config.ts",
     "components.json",
+    "eslint.config.mjs",
     "next.config.ts",
     "prisma.config.ts",
     "proxy.ts",

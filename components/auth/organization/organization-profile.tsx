@@ -54,7 +54,9 @@ export function OrganizationProfile({
 
   const { data: activeOrganization } = useActiveOrganization(authClient);
   const canUpdate = useHasPermission(authClient, {
+    organizationId: activeOrganization?.id,
     permissions: { organization: ["update"] },
+    enabled: Boolean(activeOrganization?.id),
   });
 
   const { mutateAsync: commitOrganizationUpdate, isPending } = useUpdateOrganization(authClient, {

@@ -2,8 +2,11 @@
 
 import type { ComponentProps } from "react";
 
-import type { OrganizationAuthClient } from "@better-auth-ui/core/plugins/organization";
-import { organizationPlugin } from "@better-auth-ui/core/plugins/organization";
+import {
+  memberRoleLabels,
+  type OrganizationAuthClient,
+  organizationPlugin,
+} from "@better-auth-ui/core/plugins/organization";
 import { useAuth, useAuthPlugin, useSession } from "@better-auth-ui/react";
 import {
   useActiveOrganization,
@@ -16,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 
 import { OrganizationLogo, type OrganizationLogoSize } from "./organization-logo";
 import { OrganizationViewSkeleton } from "./organization-view-skeleton";
+import { useOrganizationRoleLabels } from "./use-organization-role-labels";
 
 export type OrganizationViewProps = {
   className?: string;
@@ -39,7 +43,7 @@ export function OrganizationView({
   ...props
 }: OrganizationViewProps & ComponentProps<"div">) {
   const { authClient } = useAuth<OrganizationAuthClient>();
-  const { roles, slugPrefix, hideSlug: pluginHideSlug } = useAuthPlugin(organizationPlugin);
+  const { slugPrefix, hideSlug: pluginHideSlug } = useAuthPlugin(organizationPlugin);
   const hideSlug = hideSlugProp ?? pluginHideSlug ?? false;
 
   const { data: session } = useSession(authClient);
@@ -52,6 +56,7 @@ export function OrganizationView({
   );
 
   const resolvedOrganization = organization ?? activeOrganization;
+  const mergedRoles = useOrganizationRoleLabels(resolvedOrganization?.id);
 
   const { data: membersList, isPending: membersPending } = useListOrganizationMembers(authClient, {
     query: {
@@ -88,7 +93,7 @@ export function OrganizationView({
 
           {!hideRole && !!membership && (
             <Badge variant="secondary" className="-my-0.5 shrink-0">
-              {roles[membership.role] ?? membership.role}
+              {memberRoleLabels(membership.role, mergedRoles).join(", ")}
             </Badge>
           )}
         </div>

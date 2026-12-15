@@ -1,14 +1,24 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { useActiveOrganization } from "@better-auth-ui/react/plugins/organization";
+import {
+  memberRoleLabels,
+  type OrganizationAuthClient,
+  organizationPlugin,
+} from "@better-auth-ui/core/plugins/organization";
+import { useAuth, useAuthPlugin, useSession } from "@better-auth-ui/react";
+import {
+  useActiveMemberRole,
+  useActiveOrganization,
+  useHasPermission,
+} from "@better-auth-ui/react/plugins/organization";
 import { cn } from "cn";
 import {
   Building2,
+  KeyRound,
   LayoutDashboard,
   type LucideIcon,
   Menu,
@@ -20,10 +30,14 @@ import {
   X,
 } from "lucide-react";
 
+import { OrganizationLogo } from "@/components/auth/organization/organization-logo";
 import { OrganizationSwitcher } from "@/components/auth/organization/organization-switcher";
+import { useOrganizationRoleLabels } from "@/components/auth/organization/use-organization-role-labels";
 import { UserButton } from "@/components/auth/user/user-button";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { useOrganizationScopeSync } from "@/lib/auth/organization-scope";
 import { authClient } from "@/lib/auth-client";
 
 type AppShellProps = {
@@ -41,50 +55,21 @@ type NavGroup = {
   items: NavItem[];
 };
 
-function getPageHeader(pathname: string) {
-  if (pathname.startsWith("/settings/security")) {
-    return {
-      title: "Security",
-      description: "Manage your password, linked accounts, and active sessions.",
-    };
-  }
-  if (pathname.startsWith("/settings/organizations")) {
-    return {
-      title: "Workspaces",
-      description: "Create organizations and respond to pending invitations.",
-    };
-  }
-  if (pathname.startsWith("/settings")) {
-    return {
-      title: "Account",
-      description: "Update your profile details and email address.",
-    };
-  }
-  if (pathname.startsWith("/organization/people")) {
-    return {
-      title: "Members & Invites",
-      description: "Manage organization members, roles, and pending invites.",
-    };
-  }
-  if (pathname.startsWith("/organization")) {
-    return {
-      title: "Organization Settings",
-      description: "Update your organization profile, logo, and workspace options.",
-    };
-  }
-  return {
-    title: "Dashboard",
-    description: "Overview of your account and active workspace.",
-  };
-}
-
 function SidebarNav({
   groups,
   pathname,
+  settingsAccountHref,
+  settingsBasePath,
+  orgSettingsHref,
+  orgBasePath,
   onNavigate,
 }: {
   groups: NavGroup[];
   pathname: string;
+  settingsAccountHref: string;
+  settingsBasePath: string;
+  orgSettingsHref: string;
+  orgBasePath: string;
   onNavigate?: () => void;
 }) {
   return (
@@ -99,8 +84,8 @@ function SidebarNav({
               const Icon = item.icon;
               const isActive =
                 pathname === item.href ||
-                (item.href === "/settings/account" && pathname === "/settings") ||
-                (item.href === "/organization/settings" && pathname === "/organization");
+                (item.href === settingsAccountHref && pathname === settingsBasePath) ||
+                (item.href === orgSettingsHref && pathname === orgBasePath);
 
               return (
                 <Link
@@ -130,7 +115,34 @@ function SidebarNav({
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  useOrganizationScopeSync();
+
+  const {
+    basePaths,
+    localization: authLocalization,
+    viewPaths,
+  } = useAuth<OrganizationAuthClient>();
+  const {
+    dynamicAccessControl,
+    localization: organizationLocalization,
+    viewPaths: organizationViewPaths,
+  } = useAuthPlugin(organizationPlugin);
+  const { data: session } = useSession(authClient);
+
   const { data: activeOrganization } = useActiveOrganization(authClient);
+  const { data: activeMemberRole } = useActiveMemberRole(authClient, {
+    query: { organizationId: activeOrganization?.id },
+    enabled: Boolean(activeOrganization?.id),
+  });
+  const roleLabels = useOrganizationRoleLabels(activeOrganization?.id);
+  const currentRoleLabel = activeMemberRole?.role
+    ? memberRoleLabels(activeMemberRole.role, roleLabels).join(", ")
+    : undefined;
+  const { data: canReadRoles } = useHasPermission(authClient, {
+    organizationId: activeOrganization?.id,
+    permissions: { ac: ["read"] },
+    enabled: dynamicAccessControl?.enabled === true && Boolean(activeOrganization?.id),
+  });
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -143,11 +155,63 @@ export function AppShell({ children }: AppShellProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [mobileMenuOpen]);
 
-  const { title, description } = getPageHeader(pathname);
+  const orgPeopleHref = `${basePaths.organization}/${organizationViewPaths.organization.people}`;
+  const orgRolesHref = `${basePaths.organization}/${organizationViewPaths.organization.roles}`;
+  const orgSettingsHref = `${basePaths.organization}/${organizationViewPaths.organization.settings}`;
+  const settingsAccountHref = `${basePaths.settings}/${viewPaths.settings.account}`;
+  const settingsSecurityHref = `${basePaths.settings}/${viewPaths.settings.security}`;
+  const settingsOrgsHref = `${basePaths.settings}/${organizationViewPaths.settings.organizations}`;
+
+  const getPageHeader = () => {
+    if (pathname.startsWith(settingsSecurityHref)) {
+      return {
+        title: authLocalization.settings.security,
+        description: `${authLocalization.settings.changePassword} · ${authLocalization.settings.linkedAccounts} · ${authLocalization.settings.activeSessions}`,
+      };
+    }
+    if (pathname.startsWith(settingsOrgsHref)) {
+      return {
+        title: organizationLocalization.organizations,
+        description: organizationLocalization.organizationsDescription,
+      };
+    }
+    if (pathname.startsWith(basePaths.settings)) {
+      return {
+        title: authLocalization.settings.account,
+        description: `${authLocalization.settings.userProfile} · ${authLocalization.settings.changeEmail}`,
+      };
+    }
+    if (pathname.startsWith(orgPeopleHref)) {
+      return {
+        title: organizationLocalization.people,
+        description: organizationLocalization.inviteMemberDescription,
+      };
+    }
+    if (pathname.startsWith(orgRolesHref)) {
+      return {
+        title: organizationLocalization.roles,
+        description: organizationLocalization.rolesDescription,
+      };
+    }
+    if (pathname.startsWith(basePaths.organization)) {
+      return {
+        title: organizationLocalization.organizationProfile,
+        description: organizationLocalization.organizationsDescription,
+      };
+    }
+    return {
+      title: "Dashboard",
+      description: activeOrganization
+        ? `${activeOrganization.name}${currentRoleLabel ? ` · ${currentRoleLabel}` : ""}`
+        : (session?.user.email ?? organizationLocalization.personalAccount),
+    };
+  };
+
+  const { title, description } = getPageHeader();
 
   const navGroups: NavGroup[] = [
     {
-      label: "Workspace",
+      label: organizationLocalization.organization,
       items: [
         {
           href: "/dashboard",
@@ -157,13 +221,22 @@ export function AppShell({ children }: AppShellProps) {
         ...(activeOrganization
           ? [
               {
-                href: "/organization/people",
-                label: "Members & Invites",
+                href: orgPeopleHref,
+                label: organizationLocalization.people,
                 icon: Users,
               },
+              ...(canReadRoles?.success
+                ? [
+                    {
+                      href: orgRolesHref,
+                      label: organizationLocalization.roles,
+                      icon: KeyRound,
+                    },
+                  ]
+                : []),
               {
-                href: "/organization/settings",
-                label: "Org Settings",
+                href: orgSettingsHref,
+                label: authLocalization.settings.settings,
                 icon: Settings,
               },
             ]
@@ -171,21 +244,21 @@ export function AppShell({ children }: AppShellProps) {
       ],
     },
     {
-      label: "Account",
+      label: authLocalization.settings.account,
       items: [
         {
-          href: "/settings/account",
-          label: "Profile & Email",
+          href: settingsAccountHref,
+          label: authLocalization.settings.account,
           icon: User2,
         },
         {
-          href: "/settings/security",
-          label: "Security",
+          href: settingsSecurityHref,
+          label: authLocalization.settings.security,
           icon: Shield,
         },
         {
-          href: "/settings/organizations",
-          label: "All Workspaces",
+          href: settingsOrgsHref,
+          label: organizationLocalization.organizations,
           icon: Building2,
         },
       ],
@@ -209,7 +282,14 @@ export function AppShell({ children }: AppShellProps) {
           <OrganizationSwitcher className="border-border bg-background hover:bg-muted/60 w-full justify-between rounded-lg border px-2.5 py-2" />
 
           <nav aria-label="Workspace navigation">
-            <SidebarNav groups={navGroups} pathname={pathname} />
+            <SidebarNav
+              groups={navGroups}
+              pathname={pathname}
+              settingsAccountHref={settingsAccountHref}
+              settingsBasePath={basePaths.settings}
+              orgSettingsHref={orgSettingsHref}
+              orgBasePath={basePaths.organization}
+            />
           </nav>
         </div>
 
@@ -251,8 +331,39 @@ export function AppShell({ children }: AppShellProps) {
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2 md:hidden">
-              <UserButton size="icon" align="end" />
+            <div className="flex shrink-0 items-center gap-2">
+              {activeOrganization ? (
+                <Link
+                  href={orgSettingsHref}
+                  className="border-border bg-card hover:bg-muted/60 hidden items-center gap-2 rounded-full border px-2.5 py-1 text-xs transition-colors sm:flex"
+                >
+                  <OrganizationLogo
+                    organization={activeOrganization}
+                    size="sm"
+                    className="size-4"
+                  />
+                  <span className="max-w-36 truncate font-medium">{activeOrganization.name}</span>
+                  {currentRoleLabel && (
+                    <Badge variant="secondary" className="px-1.5 py-0 text-[10px] capitalize">
+                      {currentRoleLabel}
+                    </Badge>
+                  )}
+                </Link>
+              ) : (
+                <Link
+                  href={settingsOrgsHref}
+                  className="border-border bg-card hover:bg-muted/60 hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors sm:flex"
+                >
+                  <Building2 className="text-muted-foreground size-3.5" />
+                  <span className="text-muted-foreground font-medium">
+                    {organizationLocalization.personalAccount}
+                  </span>
+                </Link>
+              )}
+
+              <div className="flex shrink-0 items-center gap-2 md:hidden">
+                <UserButton size="icon" align="end" />
+              </div>
             </div>
           </div>
 
@@ -266,6 +377,10 @@ export function AppShell({ children }: AppShellProps) {
               <SidebarNav
                 groups={navGroups}
                 pathname={pathname}
+                settingsAccountHref={settingsAccountHref}
+                settingsBasePath={basePaths.settings}
+                orgSettingsHref={orgSettingsHref}
+                orgBasePath={basePaths.organization}
                 onNavigate={() => setMobileMenuOpen(false)}
               />
             </nav>

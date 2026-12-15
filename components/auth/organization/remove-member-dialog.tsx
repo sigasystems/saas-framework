@@ -1,7 +1,10 @@
 "use client";
 
-import type { OrganizationAuthClient } from "@better-auth-ui/core/plugins/organization";
-import { organizationPlugin } from "@better-auth-ui/core/plugins/organization";
+import {
+  memberRoleLabels,
+  type OrganizationAuthClient,
+  organizationPlugin,
+} from "@better-auth-ui/core/plugins/organization";
 import { useAuth, useAuthPlugin } from "@better-auth-ui/react";
 import { useRemoveMember } from "@better-auth-ui/react/plugins/organization";
 import type { Member, User } from "better-auth/client";
@@ -24,6 +27,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 
 import { UserView } from "../user/user-view";
+import { useOrganizationRoleLabels } from "./use-organization-role-labels";
 
 export type RemoveMemberDialogProps = {
   open: boolean;
@@ -33,7 +37,8 @@ export type RemoveMemberDialogProps = {
 
 export function RemoveMemberDialog({ open, onOpenChange, member }: RemoveMemberDialogProps) {
   const { authClient, localization } = useAuth<OrganizationAuthClient>();
-  const { localization: organizationLocalization, roles } = useAuthPlugin(organizationPlugin);
+  const { localization: organizationLocalization } = useAuthPlugin(organizationPlugin);
+  const mergedRoles = useOrganizationRoleLabels(member.organizationId);
 
   const { mutate: removeMember, isPending } = useRemoveMember(authClient, {
     onSuccess: () => {
@@ -61,7 +66,7 @@ export function RemoveMemberDialog({ open, onOpenChange, member }: RemoveMemberD
           <CardContent className="flex flex-row items-center justify-between gap-2">
             <UserView user={member.user} />
 
-            <Badge variant="outline">{roles[member.role] ?? member.role}</Badge>
+            <Badge variant="outline">{memberRoleLabels(member.role, mergedRoles).join(", ")}</Badge>
           </CardContent>
         </Card>
 

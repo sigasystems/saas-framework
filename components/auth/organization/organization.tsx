@@ -2,13 +2,15 @@
 
 import { useEffect, useMemo } from "react";
 
-import type {
-  OrganizationAuthClient,
-  OrganizationView,
+import {
+  memberRoleLabels,
+  type OrganizationAuthClient,
+  type OrganizationView,
 } from "@better-auth-ui/core/plugins/organization";
 import { organizationPlugin } from "@better-auth-ui/core/plugins/organization";
 import { useAuth, useAuthenticate, useAuthPlugin } from "@better-auth-ui/react";
 import {
+  useActiveMemberRole,
   useActiveOrganization,
   useHasPermission,
 } from "@better-auth-ui/react/plugins/organization";
@@ -20,12 +22,16 @@ import {
   UsersRound as TeamsIcon,
 } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
+import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import { OrganizationLogo } from "./organization-logo";
 import { OrganizationPeople } from "./organization-people";
 import { OrganizationRoles } from "./organization-roles";
 import { OrganizationSettings } from "./organization-settings";
 import { OrganizationTeams } from "./organization-teams";
+import { useOrganizationRoleLabels } from "./use-organization-role-labels";
 
 export type OrganizationProps = {
   className?: string;
@@ -59,6 +65,14 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
   } = useAuthPlugin(organizationPlugin);
 
   const { data: activeOrganization, isPending } = useActiveOrganization(authClient);
+  const { data: activeMemberRole } = useActiveMemberRole(authClient, {
+    query: { organizationId: activeOrganization?.id },
+    enabled: Boolean(activeOrganization?.id),
+  });
+  const roleLabels = useOrganizationRoleLabels(activeOrganization?.id);
+  const currentRoleLabels = activeMemberRole?.role
+    ? memberRoleLabels(activeMemberRole.role, roleLabels)
+    : [];
   const extensionTabs = useMemo(
     () => plugins.flatMap((plugin) => plugin.organizationTabs ?? []),
     [plugins]
@@ -98,6 +112,32 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
     return match?.[0];
   }, [extensionTabs, view, path, organizationViewPaths.organization, rolesEnabled]);
 
+  useEffect(() => {
+    if (
+      currentView === "roles" &&
+      activeOrganization &&
+      !canReadRoles.isPending &&
+      !canReadRoles.data?.success
+    ) {
+      navigate({
+        to: slug
+          ? `${basePaths.organization}/${slugPrefix}${slug}/${organizationViewPaths.organization.settings}`
+          : `${basePaths.organization}/${organizationViewPaths.organization.settings}`,
+        replace: true,
+      });
+    }
+  }, [
+    activeOrganization,
+    basePaths.organization,
+    canReadRoles.data?.success,
+    canReadRoles.isPending,
+    currentView,
+    navigate,
+    organizationViewPaths.organization.settings,
+    slug,
+    slugPrefix,
+  ]);
+
   if (!currentView) {
     const validPaths = Object.entries(organizationViewPaths.organization)
       .filter(([name]) => rolesEnabled || name !== "roles")
@@ -108,7 +148,15 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
     );
   }
 
-  if (!isPending && !activeOrganization) {
+  if (isPending) {
+    return (
+      <div className="flex min-h-[30vh] items-center justify-center">
+        <Spinner className="size-6" />
+      </div>
+    );
+  }
+
+  if (!activeOrganization) {
     return null;
   }
 
@@ -118,132 +166,160 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
       : currentView;
 
   return (
-    <Tabs value={selectedView} className={cn("w-full gap-4 md:gap-6", className)}>
-      <div className={cn(hideNav && "hidden")}>
-        <TabsList aria-label={localization.settings.settings}>
-          <TabsTrigger
-            value="settings"
-            className="gap-1"
-            onClick={() => {
-              navigate({
-                to: slug
-                  ? `${basePaths.organization}/${slugPrefix}${slug}/${organizationViewPaths.organization.settings}`
-                  : `${basePaths.organization}/${organizationViewPaths.organization.settings}`,
-              });
-            }}
-          >
-            <SettingsIcon className="text-muted-foreground" />
-
-            {localization.settings.settings}
-          </TabsTrigger>
-
-          {teams && (
-            <TabsTrigger
-              value="teams"
-              className="gap-1"
-              onClick={() => {
-                navigate({
-                  to: slug
-                    ? `${basePaths.organization}/${slugPrefix}${slug}/${organizationViewPaths.organization.teams}`
-                    : `${basePaths.organization}/${organizationViewPaths.organization.teams}`,
-                });
-              }}
-            >
-              <TeamsIcon className="text-muted-foreground" />
-              {organizationLocalization.teams}
-            </TabsTrigger>
-          )}
-
-          {rolesEnabled && (
-            <TabsTrigger
-              disabled={canReadRoles.isPending || !canReadRoles.data?.success}
-              value="roles"
-              className="gap-1"
-              onClick={() => {
-                navigate({
-                  to: slug
-                    ? `${basePaths.organization}/${slugPrefix}${slug}/${organizationViewPaths.organization.roles}`
-                    : `${basePaths.organization}/${organizationViewPaths.organization.roles}`,
-                });
-              }}
-            >
-              <RolesIcon className="text-muted-foreground" />
-              {organizationLocalization.roles}
-            </TabsTrigger>
-          )}
-
-          {extensionTabs.map((tab) => (
-            <TabsTrigger
-              key={tab.id}
-              value={tab.id}
-              onClick={() => {
-                navigate({
-                  to: slug
-                    ? `${basePaths.organization}/${slugPrefix}${slug}/${tab.path}`
-                    : `${basePaths.organization}/${tab.path}`,
-                });
-              }}
-            >
-              {tab.label}
-            </TabsTrigger>
-          ))}
-
-          <TabsTrigger
-            value="people"
-            className="gap-1"
-            onClick={() => {
-              navigate({
-                to: slug
-                  ? `${basePaths.organization}/${slugPrefix}${slug}/${organizationViewPaths.organization.people}`
-                  : `${basePaths.organization}/${organizationViewPaths.organization.people}`,
-              });
-            }}
-          >
-            <UserIcon className="text-muted-foreground" />
-
-            {organizationLocalization.people}
-          </TabsTrigger>
-        </TabsList>
+    <div className={cn("flex w-full flex-col gap-4 md:gap-6", className)}>
+      <div className="border-border bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <OrganizationLogo organization={activeOrganization} size="md" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">{activeOrganization.name}</p>
+            <p className="text-muted-foreground truncate font-mono text-xs">
+              {slugPrefix}
+              {activeOrganization.slug}
+            </p>
+          </div>
+        </div>
+        {currentRoleLabels.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-muted-foreground text-xs">{organizationLocalization.role}:</span>
+            {currentRoleLabels.map((role) => (
+              <Badge key={role} variant="secondary" className="capitalize">
+                {role}
+              </Badge>
+            ))}
+          </div>
+        )}
       </div>
 
-      <TabsContent value="settings" tabIndex={-1}>
-        {activeOrganization && (
+      <Tabs value={selectedView} className="w-full gap-4 md:gap-6">
+        <div className={cn(hideNav && "hidden")}>
+          <TabsList aria-label={localization.settings.settings}>
+            <TabsTrigger
+              value="settings"
+              className="gap-1"
+              onClick={() => {
+                navigate({
+                  to: slug
+                    ? `${basePaths.organization}/${slugPrefix}${slug}/${organizationViewPaths.organization.settings}`
+                    : `${basePaths.organization}/${organizationViewPaths.organization.settings}`,
+                });
+              }}
+            >
+              <SettingsIcon className="text-muted-foreground" />
+
+              {localization.settings.settings}
+            </TabsTrigger>
+
+            {teams && (
+              <TabsTrigger
+                value="teams"
+                className="gap-1"
+                onClick={() => {
+                  navigate({
+                    to: slug
+                      ? `${basePaths.organization}/${slugPrefix}${slug}/${organizationViewPaths.organization.teams}`
+                      : `${basePaths.organization}/${organizationViewPaths.organization.teams}`,
+                  });
+                }}
+              >
+                <TeamsIcon className="text-muted-foreground" />
+                {organizationLocalization.teams}
+              </TabsTrigger>
+            )}
+
+            {rolesEnabled && (
+              <TabsTrigger
+                disabled={canReadRoles.isPending || !canReadRoles.data?.success}
+                value="roles"
+                className="gap-1"
+                onClick={() => {
+                  navigate({
+                    to: slug
+                      ? `${basePaths.organization}/${slugPrefix}${slug}/${organizationViewPaths.organization.roles}`
+                      : `${basePaths.organization}/${organizationViewPaths.organization.roles}`,
+                  });
+                }}
+              >
+                <RolesIcon className="text-muted-foreground" />
+                {organizationLocalization.roles}
+              </TabsTrigger>
+            )}
+
+            {extensionTabs.map((tab) => (
+              <TabsTrigger
+                key={tab.id}
+                value={tab.id}
+                onClick={() => {
+                  navigate({
+                    to: slug
+                      ? `${basePaths.organization}/${slugPrefix}${slug}/${tab.path}`
+                      : `${basePaths.organization}/${tab.path}`,
+                  });
+                }}
+              >
+                {tab.label}
+              </TabsTrigger>
+            ))}
+
+            <TabsTrigger
+              value="people"
+              className="gap-1"
+              onClick={() => {
+                navigate({
+                  to: slug
+                    ? `${basePaths.organization}/${slugPrefix}${slug}/${organizationViewPaths.organization.people}`
+                    : `${basePaths.organization}/${organizationViewPaths.organization.people}`,
+                });
+              }}
+            >
+              <UserIcon className="text-muted-foreground" />
+
+              {organizationLocalization.people}
+            </TabsTrigger>
+          </TabsList>
+        </div>
+
+        <TabsContent value="settings" tabIndex={-1}>
           <OrganizationSettings
+            key={activeOrganization.id}
             organizationId={activeOrganization.id}
             organizationSlug={activeOrganization.slug}
           />
-        )}
-      </TabsContent>
-
-      <TabsContent value="people" tabIndex={-1}>
-        <OrganizationPeople />
-      </TabsContent>
-
-      {teams && (
-        <TabsContent value="teams" tabIndex={-1}>
-          <OrganizationTeams />
         </TabsContent>
-      )}
 
-      {rolesEnabled && (
-        <TabsContent value="roles" tabIndex={-1}>
-          {canReadRoles.data?.success ? (
-            <OrganizationRoles organizationId={activeOrganization?.id ?? ""} />
-          ) : null}
+        <TabsContent value="people" tabIndex={-1}>
+          <OrganizationPeople key={activeOrganization.id} />
         </TabsContent>
-      )}
 
-      {extensionTabs.map((tab) => {
-        const Extension = tab.component;
-        return (
-          <TabsContent key={tab.id} value={tab.id} tabIndex={-1}>
-            <Extension
-              organizationId={activeOrganization?.id ?? ""}
-              organizationSlug={activeOrganization?.slug ?? ""}
-            />
+        {teams && (
+          <TabsContent value="teams" tabIndex={-1}>
+            <OrganizationTeams key={activeOrganization.id} />
           </TabsContent>
-        );
-      })}
-    </Tabs>
+        )}
+
+        {rolesEnabled && (
+          <TabsContent value="roles" tabIndex={-1}>
+            {canReadRoles.data?.success ? (
+              <OrganizationRoles
+                key={activeOrganization.id}
+                organizationId={activeOrganization.id}
+              />
+            ) : null}
+          </TabsContent>
+        )}
+
+        {extensionTabs.map((tab) => {
+          const Extension = tab.component;
+          return (
+            <TabsContent key={tab.id} value={tab.id} tabIndex={-1}>
+              <Extension
+                key={`${activeOrganization.id}-${tab.id}`}
+                organizationId={activeOrganization.id}
+                organizationSlug={activeOrganization.slug}
+              />
+            </TabsContent>
+          );
+        })}
+      </Tabs>
+    </div>
   );
 }

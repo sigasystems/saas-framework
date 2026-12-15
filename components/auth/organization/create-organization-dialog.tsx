@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
 import {
   getAdditionalFieldDefaultValues,
@@ -9,8 +10,9 @@ import {
 } from "@better-auth-ui/core";
 import type { OrganizationAuthClient } from "@better-auth-ui/core/plugins/organization";
 import { organizationPlugin } from "@better-auth-ui/core/plugins/organization";
-import { useAuth, useAuthPlugin } from "@better-auth-ui/react";
+import { useAuth, useAuthPlugin, useSession } from "@better-auth-ui/react";
 import { useCreateOrganization } from "@better-auth-ui/react/plugins/organization";
+import { useQueryClient } from "@tanstack/react-query";
 import { Briefcase } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
@@ -25,6 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { resetOrganizationCaches } from "@/lib/auth/organization-scope";
 
 import {
   getAuthAdditionalFieldValidators,
@@ -46,7 +49,10 @@ export function CreateOrganizationDialog({
   onOpenChange,
   hideSlug: hideSlugProp,
 }: CreateOrganizationDialogProps) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const { authClient, localization } = useAuth<OrganizationAuthClient>();
+  const { data: session } = useSession(authClient);
   const {
     additionalFields,
     localization: organizationLocalization,
@@ -58,7 +64,14 @@ export function CreateOrganizationDialog({
   const submissionGeneration = useRef(0);
   const submissionAttemptGeneration = useRef(0);
 
-  const { mutateAsync: createOrganization } = useCreateOrganization(authClient);
+  const { mutateAsync: createOrganization } = useCreateOrganization(authClient, {
+    onSuccess: async (data) => {
+      const createdId =
+        data && typeof data === "object" && "id" in data ? String(data.id) : undefined;
+      await resetOrganizationCaches(queryClient, session?.user.id, createdId);
+      router.refresh();
+    },
+  });
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {

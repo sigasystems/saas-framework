@@ -3,6 +3,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { organization } from "better-auth/plugins";
 
+import { ac, roles } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db";
 import { sendAuthEmail } from "@/lib/email";
 import { getEnv } from "@/lib/env";
@@ -87,6 +88,12 @@ export const auth = betterAuth({
   ...(Object.keys(socialProviders).length > 0 ? { socialProviders } : {}),
   plugins: [
     organization({
+      ac,
+      roles,
+      dynamicAccessControl: {
+        enabled: true,
+      },
+      requireEmailVerificationOnInvitation: true,
       async sendInvitationEmail(data) {
         const inviterName = data.inviter.user.name || data.inviter.user.email;
         const inviteUrl = `${appBaseUrl}/accept-invitation?invitationId=${encodeURIComponent(data.id)}`;
