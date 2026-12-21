@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import {
   getAdditionalFieldDefaultValues,
@@ -8,10 +8,8 @@ import {
   validateEmailAddress,
 } from "@better-auth-ui/core";
 import {
-  mergeOrganizationRoleLabels,
   type OrganizationAuthClient,
   organizationPlugin,
-  type OrganizationRolesAuthClient,
   type OrganizationTeamsAuthClient,
 } from "@better-auth-ui/core/plugins/organization";
 import { useAuth, useAuthPlugin } from "@better-auth-ui/react";
@@ -20,7 +18,6 @@ import {
   useHasPermission,
   useInviteMember,
   useListOrganizationInvitations,
-  useListRoles,
   useListTeams,
 } from "@better-auth-ui/react/plugins/organization";
 import { cn } from "cn";
@@ -59,6 +56,7 @@ import {
   isAuthFormFieldInvalid,
   useAuthForm,
 } from "../auth-form";
+import { useOrganizationRoleLabels } from "./use-organization-role-labels";
 
 /** Props for the `InviteMemberDialog` component. */
 export type InviteMemberDialogProps = {
@@ -74,15 +72,13 @@ const pickDefaultRole = (keys: string[]) =>
  */
 export function InviteMemberDialog({ open, onOpenChange }: InviteMemberDialogProps) {
   const { authClient, localization } = useAuth<
-    OrganizationAuthClient & OrganizationTeamsAuthClient & OrganizationRolesAuthClient
+    OrganizationAuthClient & OrganizationTeamsAuthClient
   >();
   const {
     allowMultipleRoles,
     modelFields: { invitation: invitationFields },
-    dynamicAccessControl,
     invitationLimit,
     localization: organizationLocalization,
-    roles,
     teams: teamsEnabled,
   } = useAuthPlugin(organizationPlugin);
   const { data: activeOrganization } = useActiveOrganization(authClient);
@@ -95,18 +91,7 @@ export function InviteMemberDialog({ open, onOpenChange }: InviteMemberDialogPro
     organizationId: activeOrganization?.id,
     permissions: { invitation: ["create"] },
   });
-  const canReadRoles = useHasPermission(authClient, {
-    organizationId: activeOrganization?.id,
-    permissions: { ac: ["read"] },
-  });
-  const dynamicRoles = useListRoles(authClient, {
-    query: { organizationId: activeOrganization?.id },
-    enabled: dynamicAccessControl?.enabled === true && canReadRoles.data?.success === true,
-  });
-  const assignableRoles = useMemo(
-    () => mergeOrganizationRoleLabels(roles, dynamicRoles.data),
-    [dynamicRoles.data, roles]
-  );
+  const assignableRoles = useOrganizationRoleLabels(activeOrganization?.id);
 
   const activeOrganizationId = activeOrganization?.id;
   const previousOrganizationId = useRef(activeOrganizationId);

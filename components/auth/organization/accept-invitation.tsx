@@ -1,8 +1,11 @@
 "use client";
 
 import { getSafeRedirectTo } from "@better-auth-ui/core";
-import type { OrganizationAuthClient } from "@better-auth-ui/core/plugins/organization";
-import { organizationPlugin } from "@better-auth-ui/core/plugins/organization";
+import {
+  memberRoleLabels,
+  type OrganizationAuthClient,
+  organizationPlugin,
+} from "@better-auth-ui/core/plugins/organization";
 import { useAuth, useAuthenticate, useAuthPlugin } from "@better-auth-ui/react";
 import {
   useAcceptInvitation,
@@ -86,7 +89,9 @@ export function AcceptInvitation({ className }: AcceptInvitationProps) {
     (Boolean(invitationId) && invitationQuery.isPending);
   const isAvailable = isPendingInvitation(invitation);
   const organizationName = invitation?.organizationName || localization.organization;
-  const role = invitation ? (roles[invitation.role] ?? invitation.role) : localization.member;
+  const role = invitation
+    ? memberRoleLabels(invitation.role, roles).join(", ")
+    : localization.member;
 
   return (
     <Card className={cn("w-full max-w-lg gap-0 overflow-hidden p-0", className)}>

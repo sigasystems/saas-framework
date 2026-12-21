@@ -1,21 +1,36 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import type { OrganizationAuthClient } from "@better-auth-ui/core/plugins/organization";
-import { useAuth, useSession, useSignOut } from "@better-auth-ui/react";
-import { useActiveOrganization } from "@better-auth-ui/react/plugins/organization";
+import {
+  hasPermissionOptions,
+  memberRoleLabels,
+  type OrganizationAuthClient,
+  organizationPlugin,
+} from "@better-auth-ui/core/plugins/organization";
+import { useAuth, useAuthPlugin, useSession, useSignOut } from "@better-auth-ui/react";
+import {
+  useActiveMemberRole,
+  useActiveOrganization,
+  useHasPermission,
+  useListOrganizationMembers,
+} from "@better-auth-ui/react/plugins/organization";
+import { useQueries } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   Building2,
   CheckCircle2,
+  KeyRound,
   LogOut,
   ShieldCheck,
   UserCheck,
-  Zap,
+  Users,
 } from "lucide-react";
 
+import { OrganizationLogo } from "@/components/auth/organization/organization-logo";
+import { useOrganizationRoleLabels } from "@/components/auth/organization/use-organization-role-labels";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,14 +39,65 @@ import { useDialog } from "@/hooks/use-dialog";
 
 export function DashboardClient() {
   const router = useRouter();
-  const { authClient } = useAuth<OrganizationAuthClient>();
+  const {
+    authClient,
+    basePaths,
+    localization: authLocalization,
+    viewPaths,
+  } = useAuth<OrganizationAuthClient>();
+  const {
+    dynamicAccessControl,
+    localization: organizationLocalization,
+    viewPaths: organizationViewPaths,
+  } = useAuthPlugin(organizationPlugin);
   const { data: session, isPending: isSessionPending } = useSession(authClient);
   const { data: activeOrganization } = useActiveOrganization(authClient);
+  const activeOrgId = activeOrganization?.id;
+  const userId = session?.user.id;
+
+  const { data: activeMemberRole } = useActiveMemberRole(authClient, {
+    query: { organizationId: activeOrgId },
+    enabled: Boolean(activeOrgId),
+  });
+  const { data: membersData } = useListOrganizationMembers(authClient, {
+    query: { organizationId: activeOrgId, limit: 1 },
+    enabled: Boolean(activeOrgId),
+  });
+  const roleLabels = useOrganizationRoleLabels(activeOrgId);
+
+  const canReadRoles = useHasPermission(authClient, {
+    organizationId: activeOrgId,
+    permissions: { ac: ["read"] },
+    enabled: dynamicAccessControl?.enabled === true && Boolean(activeOrgId),
+  });
+
+  const permissionEntries = useMemo(() => {
+    const registry = dynamicAccessControl?.permissions ?? {};
+    return Object.entries(registry).flatMap(([resource, definition]) =>
+      Object.entries(definition.actions).map(([action, label]) => ({
+        key: `${resource}:${action}`,
+        resource,
+        action,
+        label,
+      }))
+    );
+  }, [dynamicAccessControl?.permissions]);
+
+  const permissionChecks = useQueries({
+    queries: permissionEntries.map((entry) => ({
+      ...hasPermissionOptions(authClient, userId, {
+        organizationId: activeOrgId,
+        permissions: { [entry.resource]: [entry.action] },
+      }),
+      enabled: Boolean(userId && activeOrgId),
+    })),
+  });
+
   const { confirm } = useDialog();
 
   const { mutateAsync: signOut, isPending: isSigningOut } = useSignOut(authClient, {
     onSuccess: () => {
-      router.replace("/login");
+      router.replace(`/${viewPaths.auth.signIn}`);
       router.refresh();
     },
   });
@@ -50,24 +116,52 @@ export function DashboardClient() {
 
   const { name, email, emailVerified } = session.user;
   const displayName = name?.trim() || email;
+  const memberRoles = activeMemberRole?.role
+    ? memberRoleLabels(activeMemberRole.role, roleLabels)
+    : [];
+  const memberCount = membersData?.total ?? membersData?.members.length;
+
+  const grantedCapabilities = activeOrganization
+    ? permissionEntries.filter((_, index) => permissionChecks[index]?.data?.success === true)
+    : [];
+
+  const orgPeopleHref = `${basePaths.organization}/${organizationViewPaths.organization.people}`;
+  const orgRolesHref = `${basePaths.organization}/${organizationViewPaths.organization.roles}`;
+  const orgSettingsHref = `${basePaths.organization}/${organizationViewPaths.organization.settings}`;
+  const settingsAccountHref = `${basePaths.settings}/${viewPaths.settings.account}`;
+  const settingsSecurityHref = `${basePaths.settings}/${viewPaths.settings.security}`;
+  const settingsOrgsHref = `${basePaths.settings}/${organizationViewPaths.settings.organizations}`;
 
   const quickSteps = [
     {
       title: activeOrganization
-        ? `Manage ${activeOrganization.name} members`
-        : "Create or join an organization",
+        ? `${activeOrganization.name} · ${organizationLocalization.people}`
+        : organizationLocalization.createOrganization,
       description: activeOrganization
-        ? "Invite teammates, assign roles, and review pending invitations."
-        : "Set up a workspace or accept an invitation to collaborate with your team.",
-      href: activeOrganization ? "/organization/people" : "/settings/organizations",
-      cta: activeOrganization ? "Manage team" : "Organizations",
+        ? organizationLocalization.inviteMemberDescription
+        : organizationLocalization.organizationsDescription,
+      href: activeOrganization ? orgPeopleHref : settingsOrgsHref,
+      cta: activeOrganization
+        ? organizationLocalization.people
+        : organizationLocalization.organizations,
     },
-    {
-      title: "Review security settings",
-      description: "Manage your password, active sessions, and linked OAuth accounts.",
-      href: "/settings/security",
-      cta: "Open security",
-    },
+    ...(activeOrganization && canReadRoles.data?.success
+      ? [
+          {
+            title: organizationLocalization.roles,
+            description: organizationLocalization.rolesDescription,
+            href: orgRolesHref,
+            cta: organizationLocalization.manage,
+          },
+        ]
+      : [
+          {
+            title: authLocalization.settings.security,
+            description: `${authLocalization.settings.changePassword}, ${authLocalization.settings.linkedAccounts}, ${authLocalization.settings.activeSessions}`,
+            href: settingsSecurityHref,
+            cta: authLocalization.settings.security,
+          },
+        ]),
   ] as const;
 
   return (
@@ -83,23 +177,32 @@ export function DashboardClient() {
               </Badge>
             </div>
             <CardDescription>
-              Signed in as <span className="text-foreground font-medium">{email}</span>
+              <span className="text-foreground font-medium">{email}</span>
+              {" · "}
               {activeOrganization ? (
                 <>
-                  {" "}
-                  · Active workspace:{" "}
                   <span className="text-foreground font-medium">{activeOrganization.name}</span>
+                  {memberRoles.length > 0 ? (
+                    <>
+                      {" "}
+                      (<span className="capitalize">{memberRoles.join(", ")}</span>)
+                    </>
+                  ) : null}
                 </>
-              ) : null}
+              ) : (
+                <span className="text-foreground font-medium">
+                  {organizationLocalization.personalAccount}
+                </span>
+              )}
             </CardDescription>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href="/settings/account"
+              href={settingsAccountHref}
               className={buttonVariants({ variant: "outline", size: "sm" })}
             >
-              Manage account
+              {authLocalization.settings.account}
               <ArrowUpRight data-icon="inline-end" />
             </Link>
 
@@ -111,7 +214,7 @@ export function DashboardClient() {
                 void confirm({
                   title: "Sign out of your account?",
                   description: "You will need to sign in again to access your workspace.",
-                  confirmLabel: "Sign out",
+                  confirmLabel: authLocalization.auth.signOut,
                   variant: "default",
                   onConfirm: async () => {
                     await signOut();
@@ -120,7 +223,7 @@ export function DashboardClient() {
               }}
             >
               {!isSigningOut && <LogOut data-icon="inline-start" />}
-              Sign out
+              {authLocalization.auth.signOut}
             </Button>
           </div>
         </CardHeader>
@@ -131,18 +234,32 @@ export function DashboardClient() {
         <Card size="sm">
           <CardHeader>
             <div className="flex items-center justify-between">
-              <CardDescription>Active Workspace</CardDescription>
+              <CardDescription>{organizationLocalization.organization}</CardDescription>
               <Building2 className="text-primary size-4" />
             </div>
-            <CardTitle className="truncate text-2xl">
-              {activeOrganization ? activeOrganization.name : "Personal"}
+            <CardTitle className="flex items-center gap-2 truncate text-xl">
+              {activeOrganization ? (
+                <>
+                  <OrganizationLogo organization={activeOrganization} size="sm" />
+                  <span className="truncate">{activeOrganization.name}</span>
+                </>
+              ) : (
+                organizationLocalization.personalAccount
+              )}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-muted-foreground text-xs">
-              {activeOrganization
-                ? "Switch organizations anytime from the sidebar."
-                : "Create an organization to invite teammates."}
+              {activeOrganization ? (
+                <>
+                  <span className="font-mono">{activeOrganization.slug}</span>
+                  {memberCount !== undefined
+                    ? ` · ${memberCount} ${organizationLocalization.members.toLowerCase()}`
+                    : ""}
+                </>
+              ) : (
+                organizationLocalization.organizationsDescription
+              )}
             </p>
           </CardContent>
         </Card>
@@ -150,16 +267,28 @@ export function DashboardClient() {
         <Card size="sm">
           <CardHeader>
             <div className="flex items-center justify-between">
-              <CardDescription>Email Verification</CardDescription>
-              <ShieldCheck className="text-primary size-4" />
+              <CardDescription>{organizationLocalization.role}</CardDescription>
+              <KeyRound className="text-primary size-4" />
             </div>
-            <CardTitle className="text-2xl">{emailVerified ? "Completed" : "Pending"}</CardTitle>
+            <CardTitle className="flex flex-wrap items-center gap-1.5 text-xl">
+              {activeOrganization ? (
+                memberRoles.length > 0 ? (
+                  memberRoles.map((role) => (
+                    <Badge key={role} variant="secondary" className="text-sm capitalize">
+                      {role}
+                    </Badge>
+                  ))
+                ) : (
+                  <Spinner className="size-4" />
+                )
+              ) : (
+                organizationLocalization.personalAccount
+              )}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-muted-foreground text-xs">
-              {emailVerified
-                ? "Your primary email address has been verified."
-                : "Verify your email to secure account recovery."}
+              {activeOrganization ? activeOrganization.name : authLocalization.settings.account}
             </p>
           </CardContent>
         </Card>
@@ -167,21 +296,62 @@ export function DashboardClient() {
         <Card size="sm" className="sm:col-span-2 lg:col-span-1">
           <CardHeader>
             <div className="flex items-center justify-between">
-              <CardDescription>Account Status</CardDescription>
-              <UserCheck className="text-primary size-4" />
+              <CardDescription>{authLocalization.settings.security}</CardDescription>
+              <ShieldCheck className="text-primary size-4" />
             </div>
-            <CardTitle className="flex items-center gap-2 text-2xl">
-              Active
-              <Zap className="text-primary size-4" />
+            <CardTitle className="flex items-center gap-2 text-xl">
+              {emailVerified ? "Verified" : "Verification Pending"}
+              <UserCheck className="text-primary size-4" />
             </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-muted-foreground text-xs">
-              Encrypted HTTP-only session active on this device.
+              {emailVerified
+                ? "Encrypted HTTP-only session active on this device."
+                : "Verify your email to secure account recovery and invites."}
             </p>
           </CardContent>
         </Card>
       </div>
+
+      {/* Active Workspace & Permissions Context */}
+      {activeOrganization && (
+        <Card key={activeOrganization.id} size="sm">
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Users className="text-primary size-4" />
+                {organizationLocalization.permissions}
+              </CardTitle>
+              <CardDescription>
+                {activeOrganization.name}
+                {memberRoles.length > 0 ? ` · ${memberRoles.join(", ")}` : ""}
+              </CardDescription>
+            </div>
+            <Link
+              href={orgSettingsHref}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              {organizationLocalization.manage}
+              <ArrowUpRight data-icon="inline-end" />
+            </Link>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap gap-2">
+              {grantedCapabilities.length > 0 ? (
+                grantedCapabilities.map((cap) => (
+                  <Badge key={cap.key} variant="outline" className="gap-1.5">
+                    <CheckCircle2 className="text-primary size-3" />
+                    {cap.label}
+                  </Badge>
+                ))
+              ) : (
+                <span className="text-muted-foreground text-xs">—</span>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Next Steps */}
       <div className="grid gap-4 lg:grid-cols-2">

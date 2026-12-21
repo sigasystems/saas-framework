@@ -1,9 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+
 import type { OrganizationAuthClient } from "@better-auth-ui/core/plugins/organization";
 import { organizationPlugin } from "@better-auth-ui/core/plugins/organization";
-import { useAuth, useAuthPlugin } from "@better-auth-ui/react";
+import { useAuth, useAuthPlugin, useSession } from "@better-auth-ui/react";
 import { useLeaveOrganization } from "@better-auth-ui/react/plugins/organization";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Organization } from "better-auth/client";
 import { LogOut } from "lucide-react";
 import { toast } from "sonner";
@@ -21,6 +24,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { resetOrganizationCaches } from "@/lib/auth/organization-scope";
 
 import { OrganizationView } from "./organization-view";
 
@@ -35,13 +39,18 @@ export function LeaveOrganizationDialog({
   onOpenChange,
   organization,
 }: LeaveOrganizationDialogProps) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const { authClient, basePaths, localization, navigate } = useAuth<OrganizationAuthClient>();
+  const { data: session } = useSession(authClient);
   const { localization: organizationLocalization, viewPaths: organizationPluginViewPaths } =
     useAuthPlugin(organizationPlugin);
 
   const { mutate: leaveOrganization, isPending } = useLeaveOrganization(authClient, {
-    onSuccess: () => {
+    onSuccess: async () => {
       onOpenChange(false);
+      await resetOrganizationCaches(queryClient, session?.user.id, null);
+      router.refresh();
       toast.success(organizationLocalization.leftOrganization);
 
       navigate({

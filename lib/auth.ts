@@ -7,7 +7,8 @@ import { admin, organization } from "better-auth/plugins";
 import Stripe from "stripe";
 
 import { logAudit } from "@/lib/audit";
-import { ac } from "@/lib/auth/permissions";
+import { ADMIN_ROLE_KEYS, adminAccessControl, adminRoles } from "@/lib/auth/admin-permissions";
+import { ac, roles } from "@/lib/auth/permissions";
 import { getStripePlans, isStripeConfigured } from "@/lib/billing";
 import { prisma } from "@/lib/db";
 import { sendAuthEmail } from "@/lib/email";
@@ -15,6 +16,10 @@ import { getEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
 
 const env = getEnv();
+const adminUserIds = (env.ADMIN_USER_IDS ?? "")
+  .split(",")
+  .map((id) => id.trim())
+  .filter(Boolean);
 const appBaseUrl = (
   env.BETTER_AUTH_URL ??
   env.NEXT_PUBLIC_APP_URL ??
@@ -145,11 +150,20 @@ export const auth = betterAuth({
   },
   ...(Object.keys(socialProviders).length > 0 ? { socialProviders } : {}),
   plugins: [
+    admin({
+      ac: adminAccessControl,
+      roles: adminRoles,
+      defaultRole: "user",
+      adminRoles: [...ADMIN_ROLE_KEYS],
+      ...(adminUserIds.length > 0 ? { adminUserIds } : {}),
+    }),
     organization({
       ac,
+      roles,
       dynamicAccessControl: {
         enabled: true,
       },
+      requireEmailVerificationOnInvitation: true,
       async sendInvitationEmail(data) {
         const inviterName = data.inviter.user.name || data.inviter.user.email;
         const inviteUrl = `${appBaseUrl}/accept-invitation?invitationId=${encodeURIComponent(data.id)}`;
@@ -174,7 +188,6 @@ export const auth = betterAuth({
         });
       },
     }),
-    admin(),
     ...(isStripeConfigured() && env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET
       ? [
           stripe({

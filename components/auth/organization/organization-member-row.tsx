@@ -7,18 +7,12 @@ import { formatAdditionalFieldValue } from "@better-auth-ui/core";
 import {
   hasMemberRole,
   memberRoleLabels,
-  mergeOrganizationRoleLabels,
   type OrganizationAuthClient,
   organizationPlugin,
-  type OrganizationRolesAuthClient,
   type OrganizationTeamsAuthClient,
 } from "@better-auth-ui/core/plugins/organization";
 import { useAuth, useAuthPlugin, useSession } from "@better-auth-ui/react";
-import {
-  useHasPermission,
-  useListRoles,
-  useListUserTeams,
-} from "@better-auth-ui/react/plugins/organization";
+import { useHasPermission, useListUserTeams } from "@better-auth-ui/react/plugins/organization";
 import type { Member, Organization, User } from "better-auth/client";
 import { LogOut, Pencil, Trash2 } from "lucide-react";
 
@@ -34,6 +28,7 @@ import {
   OrganizationTableSelectRow,
 } from "./organization-table-selection";
 import { RemoveMemberDialog } from "./remove-member-dialog";
+import { useOrganizationRoleLabels } from "./use-organization-role-labels";
 
 export type OrganizationMemberRowProps = {
   columnIds: readonly string[];
@@ -52,26 +47,15 @@ export function OrganizationMemberRow({
   organization,
   selectableRow,
 }: OrganizationMemberRowProps) {
-  const { authClient } = useAuth<
-    OrganizationAuthClient & OrganizationRolesAuthClient & OrganizationTeamsAuthClient
-  >();
+  const { authClient } = useAuth<OrganizationAuthClient & OrganizationTeamsAuthClient>();
   const {
     modelFields: { member: memberFields },
-    dynamicAccessControl,
     creatorRole,
     localization: organizationLocalization,
-    roles,
   } = useAuthPlugin(organizationPlugin);
 
   const { data: session } = useSession(authClient);
-  const canReadRoles = useHasPermission(authClient, {
-    organizationId: organization.id,
-    permissions: { ac: ["read"] },
-  });
-  const dynamicRoles = useListRoles(authClient, {
-    query: { organizationId: organization.id },
-    enabled: dynamicAccessControl?.enabled === true && canReadRoles.data?.success === true,
-  });
+  const mergedRoles = useOrganizationRoleLabels(organization.id);
   const memberTeams = useListUserTeams(authClient, {
     query: {
       organizationId: organization.id,
@@ -96,7 +80,6 @@ export function OrganizationMemberRow({
     }
   );
 
-  const mergedRoles = mergeOrganizationRoleLabels(roles, dynamicRoles.data);
   const roleLabel = memberRoleLabels(member.role, mergedRoles).join(", ");
   const teamNames = memberTeams.data?.map((team) => team.name).join(", ");
 

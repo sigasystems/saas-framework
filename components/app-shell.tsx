@@ -1,33 +1,54 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
-import { useSession } from "@better-auth-ui/react";
-import { useActiveOrganization } from "@better-auth-ui/react/plugins/organization";
+import {
+  type AdminAuthClient,
+  adminPlugin,
+  isImpersonatingSession,
+} from "@better-auth-ui/core/plugins/admin";
+import {
+  memberRoleLabels,
+  type OrganizationAuthClient,
+  organizationPlugin,
+} from "@better-auth-ui/core/plugins/organization";
+import { useAuth, useAuthPlugin, useSession } from "@better-auth-ui/react";
+import { useAdminPermission, useStopImpersonating } from "@better-auth-ui/react/plugins/admin";
+import {
+  useActiveMemberRole,
+  useActiveOrganization,
+  useHasPermission,
+} from "@better-auth-ui/react/plugins/organization";
+import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import {
-  CreditCard,
-  History,
+  Building2,
+  KeyRound,
   LayoutDashboard,
+  LayoutGrid,
   type LucideIcon,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  Shield,
   ShieldAlert,
+  User2,
   Users,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
 
+import { OrganizationLogo } from "@/components/auth/organization/organization-logo";
 import { OrganizationSwitcher } from "@/components/auth/organization/organization-switcher";
+import { useOrganizationRoleLabels } from "@/components/auth/organization/use-organization-role-labels";
 import { UserButton } from "@/components/auth/user/user-button";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { resetOrganizationCaches, useOrganizationScopeSync } from "@/lib/auth/organization-scope";
 import { authClient } from "@/lib/auth-client";
 
 type AppShellProps = {
@@ -45,69 +66,22 @@ type NavGroup = {
   items: NavItem[];
 };
 
-function getPageHeader(pathname: string) {
-  if (pathname.startsWith("/settings/security")) {
-    return {
-      title: "Security",
-      description: "Manage your password, linked accounts, and active sessions.",
-    };
-  }
-  if (pathname.startsWith("/settings/organizations")) {
-    return {
-      title: "Workspaces",
-      description: "Create organizations and respond to pending invitations.",
-    };
-  }
-  if (pathname.startsWith("/billing")) {
-    return {
-      title: "Billing & Plans",
-      description: "Manage your subscription, plan features, and Stripe billing portal.",
-    };
-  }
-  if (pathname.startsWith("/settings")) {
-    return {
-      title: "Account",
-      description: "Update your profile details and email address.",
-    };
-  }
-  if (pathname.startsWith("/organization/audit")) {
-    return {
-      title: "Audit Log",
-      description: "Review recent security and workspace activity for this organization.",
-    };
-  }
-  if (pathname.startsWith("/organization/people")) {
-    return {
-      title: "Members & Invites",
-      description: "Manage organization members, roles, and pending invites.",
-    };
-  }
-  if (pathname.startsWith("/organization")) {
-    return {
-      title: "Organization Settings",
-      description: "Update your organization profile, logo, and workspace options.",
-    };
-  }
-  if (pathname.startsWith("/admin")) {
-    return {
-      title: "Super Admin",
-      description: "Platform-wide user management, moderation, and organization overview.",
-    };
-  }
-  return {
-    title: "Dashboard",
-    description: "Overview of your account and active workspace.",
-  };
-}
-
 function SidebarNav({
   groups,
   pathname,
+  settingsAccountHref,
+  settingsBasePath,
+  orgSettingsHref,
+  orgBasePath,
   onNavigate,
   collapsed = false,
 }: {
   groups: NavGroup[];
   pathname: string;
+  settingsAccountHref: string;
+  settingsBasePath: string;
+  orgSettingsHref: string;
+  orgBasePath: string;
   onNavigate?: () => void;
   collapsed?: boolean;
 }) {
@@ -125,8 +99,8 @@ function SidebarNav({
               const Icon = item.icon;
               const isActive =
                 pathname === item.href ||
-                (item.href === "/settings/account" && pathname === "/settings") ||
-                (item.href === "/organization/settings" && pathname === "/organization");
+                (item.href === settingsAccountHref && pathname === settingsBasePath) ||
+                (item.href === orgSettingsHref && pathname === orgBasePath);
 
               return (
                 <Link
@@ -158,15 +132,52 @@ function SidebarNav({
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
+  useOrganizationScopeSync();
+
+  const {
+    basePaths,
+    localization: authLocalization,
+    viewPaths,
+  } = useAuth<OrganizationAuthClient & AdminAuthClient>();
+  const { localization: adminLocalization } = useAuthPlugin(adminPlugin);
+  const {
+    dynamicAccessControl,
+    localization: organizationLocalization,
+    viewPaths: organizationViewPaths,
+  } = useAuthPlugin(organizationPlugin);
   const { data: session } = useSession(authClient);
+
+  const { data: canAccessAdmin } = useAdminPermission(
+    authClient,
+    { user: ["list"] },
+    { enabled: Boolean(session?.user.id) }
+  );
+  const isImpersonating = isImpersonatingSession(session);
+  const stopImpersonating = useStopImpersonating(authClient, {
+    onSuccess: async (data) => {
+      await resetOrganizationCaches(queryClient, data.user.id, null);
+      router.push("/admin/users");
+      router.refresh();
+    },
+  });
+
   const { data: activeOrganization } = useActiveOrganization(authClient);
-  const userRole = (session?.user as { role?: string | null } | undefined)?.role;
-  const isAdmin = userRole === "admin" || userRole === "superadmin";
-  const impersonatedBy = (session?.session as { impersonatedBy?: string | null } | undefined)
-    ?.impersonatedBy;
+  const { data: activeMemberRole } = useActiveMemberRole(authClient, {
+    query: { organizationId: activeOrganization?.id },
+    enabled: Boolean(activeOrganization?.id),
+  });
+  const roleLabels = useOrganizationRoleLabels(activeOrganization?.id);
+  const currentRoleLabel = activeMemberRole?.role
+    ? memberRoleLabels(activeMemberRole.role, roleLabels).join(", ")
+    : undefined;
+  const { data: canReadRoles } = useHasPermission(authClient, {
+    organizationId: activeOrganization?.id,
+    permissions: { ac: ["read"] },
+    enabled: dynamicAccessControl?.enabled === true && Boolean(activeOrganization?.id),
+  });
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -179,11 +190,81 @@ export function AppShell({ children }: AppShellProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [mobileMenuOpen]);
 
-  const { title, description } = getPageHeader(pathname);
+  const orgPeopleHref = `${basePaths.organization}/${organizationViewPaths.organization.people}`;
+  const orgRolesHref = `${basePaths.organization}/${organizationViewPaths.organization.roles}`;
+  const orgSettingsHref = `${basePaths.organization}/${organizationViewPaths.organization.settings}`;
+  const settingsAccountHref = `${basePaths.settings}/${viewPaths.settings.account}`;
+  const settingsSecurityHref = `${basePaths.settings}/${viewPaths.settings.security}`;
+  const settingsOrgsHref = `${basePaths.settings}/${organizationViewPaths.settings.organizations}`;
+
+  const getPageHeader = () => {
+    if (pathname.startsWith("/admin/users")) {
+      return {
+        title: adminLocalization.users,
+        description: adminLocalization.usersDescription,
+      };
+    }
+    if (pathname.startsWith("/admin/organizations")) {
+      return {
+        title: organizationLocalization.organizations,
+        description: organizationLocalization.organizationsDescription,
+      };
+    }
+    if (pathname.startsWith("/admin")) {
+      return {
+        title: adminLocalization.admin,
+        description: adminLocalization.overview,
+      };
+    }
+    if (pathname.startsWith(settingsSecurityHref)) {
+      return {
+        title: authLocalization.settings.security,
+        description: `${authLocalization.settings.changePassword} · ${authLocalization.settings.linkedAccounts} · ${authLocalization.settings.activeSessions}`,
+      };
+    }
+    if (pathname.startsWith(settingsOrgsHref)) {
+      return {
+        title: organizationLocalization.organizations,
+        description: organizationLocalization.organizationsDescription,
+      };
+    }
+    if (pathname.startsWith(basePaths.settings)) {
+      return {
+        title: authLocalization.settings.account,
+        description: `${authLocalization.settings.userProfile} · ${authLocalization.settings.changeEmail}`,
+      };
+    }
+    if (pathname.startsWith(orgPeopleHref)) {
+      return {
+        title: organizationLocalization.people,
+        description: organizationLocalization.inviteMemberDescription,
+      };
+    }
+    if (pathname.startsWith(orgRolesHref)) {
+      return {
+        title: organizationLocalization.roles,
+        description: organizationLocalization.rolesDescription,
+      };
+    }
+    if (pathname.startsWith(basePaths.organization)) {
+      return {
+        title: organizationLocalization.organizationProfile,
+        description: organizationLocalization.organizationsDescription,
+      };
+    }
+    return {
+      title: "Dashboard",
+      description: activeOrganization
+        ? `${activeOrganization.name}${currentRoleLabel ? ` · ${currentRoleLabel}` : ""}`
+        : (session?.user.email ?? organizationLocalization.personalAccount),
+    };
+  };
+
+  const { title, description } = getPageHeader();
 
   const navGroups: NavGroup[] = [
     {
-      label: "Workspace",
+      label: organizationLocalization.organization,
       items: [
         {
           href: "/dashboard",
@@ -193,83 +274,67 @@ export function AppShell({ children }: AppShellProps) {
         ...(activeOrganization
           ? [
               {
-                href: "/organization/settings",
-                label: "Org Settings",
-                icon: Settings,
-              },
-              {
-                href: "/organization/roles",
-                label: "Roles & Permissions",
-                icon: ShieldAlert,
-              },
-              {
-                href: "/organization/people",
-                label: "Members & Invites",
+                href: orgPeopleHref,
+                label: organizationLocalization.people,
                 icon: Users,
               },
+              ...(canReadRoles?.success
+                ? [
+                    {
+                      href: orgRolesHref,
+                      label: organizationLocalization.roles,
+                      icon: KeyRound,
+                    },
+                  ]
+                : []),
               {
-                href: "/organization/audit",
-                label: "Audit Log",
-                icon: History,
+                href: orgSettingsHref,
+                label: authLocalization.settings.settings,
+                icon: Settings,
               },
             ]
           : []),
       ],
     },
     {
-      label: "Account",
+      label: authLocalization.settings.account,
       items: [
         {
-          href: "/settings/account",
-          label: "Account",
-          icon: Settings,
+          href: settingsAccountHref,
+          label: authLocalization.settings.account,
+          icon: User2,
         },
         {
-          href: "/settings/security",
-          label: "Security",
-          icon: ShieldAlert,
+          href: settingsSecurityHref,
+          label: authLocalization.settings.security,
+          icon: Shield,
         },
         {
-          href: "/settings/organizations",
-          label: "Organizations",
-          icon: LayoutDashboard,
-        },
-        {
-          href: "/billing",
-          label: "Billing & Plans",
-          icon: CreditCard,
+          href: settingsOrgsHref,
+          label: organizationLocalization.organizations,
+          icon: Building2,
         },
       ],
     },
-    ...(isAdmin
+    ...(canAccessAdmin?.success
       ? [
           {
-            label: "Platform",
+            label: adminLocalization.admin,
             items: [
               {
                 href: "/admin",
-                label: "Overview",
-                icon: ShieldAlert,
+                label: adminLocalization.overview,
+                icon: LayoutGrid,
               },
               {
-                href: "/admin?tab=users",
-                label: "Users",
+                href: "/admin/users",
+                label: adminLocalization.users,
                 icon: Users,
               },
               {
-                href: "/admin?tab=organizations",
-                label: "Organizations",
-                icon: LayoutDashboard,
-              },
-              {
-                href: "/admin?tab=subscriptions",
-                label: "Subscriptions",
-                icon: CreditCard,
-              },
-              {
-                href: "/admin?tab=audit",
-                label: "Audit Logs",
-                icon: History,
+                href: "/admin/organizations",
+                label: organizationLocalization.organizations,
+                icon: Building2,
               },
             ],
           },
@@ -339,7 +404,14 @@ export function AppShell({ children }: AppShellProps) {
           )}
 
           <nav aria-label="Workspace navigation">
-            <SidebarNav groups={navGroups} pathname={pathname} collapsed={sidebarCollapsed} />
+            <SidebarNav
+              groups={navGroups}
+              pathname={pathname}
+              settingsAccountHref={settingsAccountHref}
+              settingsBasePath={basePaths.settings}
+              orgSettingsHref={orgSettingsHref}
+              orgBasePath={basePaths.organization}
+            />
           </nav>
         </div>
 
@@ -382,8 +454,39 @@ export function AppShell({ children }: AppShellProps) {
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2 md:hidden">
-              <UserButton size="icon" align="end" />
+            <div className="flex shrink-0 items-center gap-2">
+              {activeOrganization ? (
+                <Link
+                  href={orgSettingsHref}
+                  className="border-border bg-card hover:bg-muted/60 hidden items-center gap-2 rounded-full border px-2.5 py-1 text-xs transition-colors sm:flex"
+                >
+                  <OrganizationLogo
+                    organization={activeOrganization}
+                    size="sm"
+                    className="size-4"
+                  />
+                  <span className="max-w-36 truncate font-medium">{activeOrganization.name}</span>
+                  {currentRoleLabel && (
+                    <Badge variant="secondary" className="px-1.5 py-0 text-[10px] capitalize">
+                      {currentRoleLabel}
+                    </Badge>
+                  )}
+                </Link>
+              ) : (
+                <Link
+                  href={settingsOrgsHref}
+                  className="border-border bg-card hover:bg-muted/60 hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors sm:flex"
+                >
+                  <Building2 className="text-muted-foreground size-3.5" />
+                  <span className="text-muted-foreground font-medium">
+                    {organizationLocalization.personalAccount}
+                  </span>
+                </Link>
+              )}
+
+              <div className="flex shrink-0 items-center gap-2 md:hidden">
+                <UserButton size="icon" align="end" />
+              </div>
             </div>
           </div>
 
@@ -397,45 +500,48 @@ export function AppShell({ children }: AppShellProps) {
               <SidebarNav
                 groups={navGroups}
                 pathname={pathname}
+                settingsAccountHref={settingsAccountHref}
+                settingsBasePath={basePaths.settings}
+                orgSettingsHref={orgSettingsHref}
+                orgBasePath={basePaths.organization}
                 onNavigate={() => setMobileMenuOpen(false)}
               />
             </nav>
           )}
         </header>
 
-        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
-          {impersonatedBy ? (
-            <div className="text-foreground mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm">
-              <div className="flex items-center gap-2">
+        {isImpersonating && (
+          <div
+            role="status"
+            className="text-foreground border-b border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs sm:px-6 lg:px-8"
+          >
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <ShieldAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                <span>
-                  You are currently impersonating{" "}
-                  <span className="font-semibold">{session?.user?.email}</span>.
+                <span className="truncate font-medium">
+                  {adminLocalization.impersonateUser}:{" "}
+                  <span className="font-semibold">{session?.user.name || session?.user.email}</span>
                 </span>
+                {stopImpersonating.error && (
+                  <span className="text-destructive truncate">
+                    {stopImpersonating.error.message}
+                  </span>
+                )}
               </div>
               <Button
+                type="button"
                 size="sm"
                 variant="outline"
-                processing={stoppingImpersonation}
-                onClick={async () => {
-                  setStoppingImpersonation(true);
-                  const { error } = await authClient.admin.stopImpersonating();
-                  setStoppingImpersonation(false);
-                  if (error) {
-                    toast.error(error.message ?? "Failed to stop impersonating");
-                    return;
-                  }
-                  toast.success("Returned to your admin session");
-                  router.push("/admin");
-                  router.refresh();
-                }}
+                disabled={stopImpersonating.isPending}
+                onClick={() => stopImpersonating.mutate(undefined)}
               >
-                Stop impersonating
+                {adminLocalization.stopImpersonating}
               </Button>
             </div>
-          ) : null}
-          {children}
-        </main>
+          </div>
+        )}
+
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );

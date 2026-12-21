@@ -1,6 +1,7 @@
 "use client";
 
 import { type ComponentProps, type ReactElement, useState } from "react";
+import { useRouter } from "next/navigation";
 
 import type { OrganizationAuthClient } from "@better-auth-ui/core/plugins/organization";
 import { organizationPlugin } from "@better-auth-ui/core/plugins/organization";
@@ -8,8 +9,8 @@ import { useAuth, useAuthPlugin, useSession } from "@better-auth-ui/react";
 import {
   useActiveOrganization,
   useListOrganizations,
-  useSetActiveOrganization,
 } from "@better-auth-ui/react/plugins/organization";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Organization } from "better-auth/client";
 import { cn } from "cn";
 import { ChevronsUpDown, PlusCircle, Settings as SettingsIcon } from "lucide-react";
@@ -22,6 +23,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { resetOrganizationCaches } from "@/lib/auth/organization-scope";
 
 import { UserView } from "../user/user-view";
 import { CreateOrganizationDialog } from "./create-organization-dialog";
@@ -57,6 +59,8 @@ export function OrganizationSwitcher({
   setActive,
   trigger,
 }: OrganizationSwitcherProps) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const { authClient, navigate, basePaths, localization, viewPaths, Link } =
     useAuth<OrganizationAuthClient>();
   const { data: session, isPending: sessionPending } = useSession(authClient);
@@ -74,10 +78,22 @@ export function OrganizationSwitcher({
 
   const { data: organizations, isPending: organizationsPending } = useListOrganizations(authClient);
 
-  const { mutate: setActiveOrganization } = useSetActiveOrganization(authClient);
+  const { mutate: setActiveOrganization, isPending: isSwitchingOrganization } = useMutation({
+    mutationFn: async (organizationId: string | null) =>
+      authClient.organization.setActive({
+        organizationId,
+        fetchOptions: { throw: true },
+      }),
+    onSuccess: async (_data, organizationId) => {
+      await resetOrganizationCaches(queryClient, session?.user.id, organizationId);
+      router.refresh();
+    },
+  });
 
   const isPending =
-    sessionPending || (!!session && (organizationsPending || activeOrganizationPending));
+    sessionPending ||
+    isSwitchingOrganization ||
+    (!!session && (organizationsPending || activeOrganizationPending));
 
   const [createOpen, setCreateOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -99,7 +115,7 @@ export function OrganizationSwitcher({
           : `${basePaths.settings}/${viewPaths.settings.account}`,
       });
     } else {
-      setActiveOrganization({ organizationId: organization?.id ?? null });
+      setActiveOrganization(organization?.id ?? null);
     }
   }
 

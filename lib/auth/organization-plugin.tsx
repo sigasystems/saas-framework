@@ -7,11 +7,18 @@ import { Briefcase } from "lucide-react";
 
 import { AcceptInvitation } from "@/components/auth/organization/accept-invitation";
 import { OrganizationsSettings } from "@/components/auth/organization/organizations-settings";
+import { organizationPermissionRegistry } from "@/lib/auth/permissions";
 
 export const organizationPlugin = createAuthPlugin(
   coreOrganizationPlugin.id,
   (options: OrganizationPluginOptions = {}) => {
-    const core = coreOrganizationPlugin(options);
+    const core = coreOrganizationPlugin({
+      ...options,
+      dynamicAccessControl: options.dynamicAccessControl ?? {
+        enabled: true,
+        permissions: organizationPermissionRegistry,
+      },
+    });
 
     return {
       ...core,

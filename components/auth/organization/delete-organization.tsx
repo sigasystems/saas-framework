@@ -26,7 +26,9 @@ export function DeleteOrganization() {
   const { data: activeOrganization } = useActiveOrganization(authClient);
 
   const { data: permission, isPending: permissionPending } = useHasPermission(authClient, {
+    organizationId: activeOrganization?.id,
     permissions: { organization: ["delete"] },
+    enabled: Boolean(activeOrganization?.id),
   });
 
   const [confirmOpen, setConfirmOpen] = useState(false);

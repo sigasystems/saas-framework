@@ -38,7 +38,9 @@ export function ChangeOrganizationLogo({ className }: ChangeOrganizationLogoProp
   const { data: activeOrganization, isPending: activeOrganizationPending } =
     useActiveOrganization(authClient);
   const canUpdate = useHasPermission(authClient, {
+    organizationId: activeOrganization?.id,
     permissions: { organization: ["update"] },
+    enabled: Boolean(activeOrganization?.id),
   });
 
   const { mutate: updateOrganization, isPending: updatePending } =

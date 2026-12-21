@@ -2,8 +2,11 @@
 
 import { useState } from "react";
 
-import type { OrganizationAuthClient } from "@better-auth-ui/core/plugins/organization";
-import { organizationPlugin } from "@better-auth-ui/core/plugins/organization";
+import {
+  memberRoleLabels,
+  type OrganizationAuthClient,
+  organizationPlugin,
+} from "@better-auth-ui/core/plugins/organization";
 import { useAuth, useAuthPlugin } from "@better-auth-ui/react";
 import {
   useAcceptInvitation,
@@ -53,7 +56,7 @@ export function UserInvitationRow({ invitation }: UserInvitationRowProps) {
       <ItemContent>
         <ItemTitle>
           {invitation.organizationName}
-          <Badge variant="secondary">{roles[invitation.role] ?? invitation.role}</Badge>
+          <Badge variant="secondary">{memberRoleLabels(invitation.role, roles).join(", ")}</Badge>
         </ItemTitle>
         <ItemDescription>
           {new Date(invitation.createdAt).toLocaleString(undefined, {

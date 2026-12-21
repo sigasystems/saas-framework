@@ -66,6 +66,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { RESERVED_ROLE_NAMES, roles as builtInRoles } from "@/lib/auth/permissions";
 
 import {
   getAuthAdditionalFieldValidators,
@@ -118,10 +119,35 @@ const EMPTY_ROLES: Role[] = [];
 
 export function OrganizationRoles({ organizationId }: { organizationId: string }) {
   const { authClient, localization: authLocalization } = useAuth<OrganizationRolesAuthClient>();
-  const { dynamicAccessControl, localization, modelFields } = useAuthPlugin(organizationPlugin);
+  const {
+    dynamicAccessControl,
+    localization,
+    modelFields,
+    roles: roleLabels,
+  } = useAuthPlugin(organizationPlugin);
+  const builtInRoleSummaries = useMemo(() => {
+    const registry = dynamicAccessControl?.permissions ?? {};
+    return Object.entries(builtInRoles).map(([roleKey, roleDefinition]) => {
+      const statements = roleDefinition.statements as Record<string, readonly string[]>;
+      const permissionCount = Object.entries(registry).reduce((total, [resource, def]) => {
+        const granted = statements[resource] ?? [];
+        const activeCount = Object.keys(def.actions).filter((action) =>
+          granted.includes(action)
+        ).length;
+        return total + activeCount;
+      }, 0);
+
+      return {
+        key: roleKey,
+        label: roleLabels[roleKey] ?? roleKey,
+        permissionCount,
+      };
+    });
+  }, [dynamicAccessControl?.permissions, roleLabels]);
   const canRead = useHasPermission(authClient, {
     organizationId,
     permissions: { ac: ["read"] },
+    enabled: Boolean(organizationId),
   });
   const roles = useListRoles(authClient, {
     query: { organizationId },
@@ -130,14 +156,17 @@ export function OrganizationRoles({ organizationId }: { organizationId: string }
   const canCreate = useHasPermission(authClient, {
     organizationId,
     permissions: { ac: ["create"] },
+    enabled: Boolean(organizationId),
   });
   const canUpdate = useHasPermission(authClient, {
     organizationId,
     permissions: { ac: ["update"] },
+    enabled: Boolean(organizationId),
   });
   const canDelete = useHasPermission(authClient, {
     organizationId,
     permissions: { ac: ["delete"] },
+    enabled: Boolean(organizationId),
   });
   const [editingRole, setEditingRole] = useState<Role | null>();
   const tableState = useOrganizationTableState(
@@ -145,14 +174,14 @@ export function OrganizationRoles({ organizationId }: { organizationId: string }
     ORGANIZATION_TABLE_PAGE_SIZE,
     ROLE_COLUMN_IDS
   );
-  const { globalFilter, pagination } = tableState;
+  const { globalFilter, pagination, setColumnVisibility } = tableState;
   useEffect(() => {
-    tableState.setColumnVisibility((current) =>
+    setColumnVisibility((current) =>
       "permissionResources" in current && !current["permissionResources"]
         ? current
         : { ...current, permissionResources: false }
     );
-  }, [tableState.setColumnVisibility]);
+  }, [setColumnVisibility]);
   const table = useOrganizationTable(
     {
       atoms: tableState.atoms,
@@ -219,6 +248,17 @@ export function OrganizationRoles({ organizationId }: { organizationId: string }
           </Button>
         )}
       </div>
+
+      {builtInRoleSummaries.length > 0 && (
+        <div className="border-border bg-muted/40 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs">
+          <span className="text-muted-foreground font-medium">Built-in:</span>
+          {builtInRoleSummaries.map((entry) => (
+            <Badge key={entry.key} variant="secondary" className="capitalize">
+              {entry.label} ({entry.permissionCount} {localization.permissions.toLowerCase()})
+            </Badge>
+          ))}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <InputGroup className="min-w-0 sm:w-[220px]">
@@ -600,14 +640,18 @@ function RoleDialog({
       permission: role?.permission ?? {},
     },
     onSubmit: async ({ value }) => {
-      const roleName = value.name.trim();
-      if (!roleName) return;
+      const roleName = value.name.trim().toLowerCase();
+      if (!roleName || RESERVED_ROLE_NAMES.has(roleName)) return;
+
+      const permission = Object.fromEntries(
+        Object.entries(value.permission).filter(([, actions]) => actions.length > 0)
+      );
 
       try {
-        if (Object.values(value.permission).some((actions) => actions.length > 0)) {
+        if (Object.keys(permission).length > 0) {
           const access = await authClient.organization.hasPermission({
             organizationId,
-            permissions: value.permission,
+            permissions: permission,
           });
 
           if (access.error || !access.data.success) {
@@ -627,14 +671,14 @@ function RoleDialog({
             data: {
               ...additionalFields,
               roleName,
-              permission: value.permission,
+              permission,
             },
           });
         } else {
           await createRole.mutateAsync({
             organizationId,
             role: roleName,
-            permission: value.permission,
+            permission,
             additionalFields,
           });
         }
@@ -668,11 +712,17 @@ function RoleDialog({
             <form.AppField
               name="name"
               validators={{
-                onChange: ({ value }) =>
-                  validateStringLength(value, {
+                onChange: ({ value }) => {
+                  const lengthError = validateStringLength(value, {
                     requiredMessage: authLocalization.auth.fieldRequired,
                     trim: true,
-                  }),
+                  });
+                  if (lengthError) return lengthError;
+                  if (RESERVED_ROLE_NAMES.has(value.trim().toLowerCase())) {
+                    return `Built-in role names (${Array.from(RESERVED_ROLE_NAMES).join(", ")}) are reserved`;
+                  }
+                  return undefined;
+                },
               }}
             >
               {(field) => {

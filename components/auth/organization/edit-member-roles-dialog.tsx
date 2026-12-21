@@ -99,12 +99,14 @@ export function EditMemberRolesDialog({
     },
   });
 
+  const { reset } = form;
+
   useEffect(() => {
     if (open)
-      form.reset({
+      reset({
         roles: selectedMemberRoles(member.role, allowMultipleRoles, protectedRole),
       });
-  }, [allowMultipleRoles, form.reset, member.role, open, protectedRole]);
+  }, [allowMultipleRoles, member.role, open, protectedRole, reset]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

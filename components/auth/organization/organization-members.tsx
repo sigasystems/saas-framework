@@ -16,7 +16,6 @@ import {
   useListOrganizationMembers,
   useRemoveMember,
 } from "@better-auth-ui/react/plugins/organization";
-import { keepPreviousData } from "@tanstack/react-query";
 import type { Member, User } from "better-auth/client";
 import { cn } from "cn";
 import { Filter, Search, X } from "lucide-react";
@@ -49,6 +48,7 @@ import { OrganizationTableRowSkeleton } from "./organization-table-row-skeleton"
 import { OrganizationTableSelectAll } from "./organization-table-selection";
 import { useOrganizationTableState } from "./organization-table-state";
 import { OrganizationTableViewOptions } from "./organization-table-view-options";
+import { useOrganizationRoleLabels } from "./use-organization-role-labels";
 
 type MemberRow = Member & { user: Partial<User> };
 
@@ -110,13 +110,13 @@ export function OrganizationMembers({
   const {
     localization: organizationLocalization,
     membershipLimit,
-    roles,
     creatorRole,
     teams,
   } = useAuthPlugin(organizationPlugin);
 
   const { data: activeOrganization, isPending: activeOrganizationPending } =
     useActiveOrganization(authClient);
+  const mergedRoles = useOrganizationRoleLabels(activeOrganization?.id);
 
   const paged = validatedPageSize !== undefined;
   const tableState = useOrganizationTableState(
@@ -124,7 +124,7 @@ export function OrganizationMembers({
     validatedPageSize ?? ORGANIZATION_TABLE_PAGE_SIZE,
     MEMBER_COLUMN_IDS
   );
-  const { columnFilters, globalFilter, pagination, sorting } = tableState;
+  const { columnFilters, globalFilter, pagination, setPagination, sorting } = tableState;
   const roleFilter = toStringValue(
     columnFilters.find((filter) => filter.id === "role")?.value,
     "all"
@@ -135,16 +135,16 @@ export function OrganizationMembers({
     const organizationId = activeOrganization?.id;
     if (!organizationId) return;
     if (previousOrganizationId.current && previousOrganizationId.current !== organizationId) {
-      tableState.setPagination((current) => ({ ...current, pageIndex: 0 }));
+      setPagination((current) => ({ ...current, pageIndex: 0 }));
     }
     previousOrganizationId.current = organizationId;
-  }, [activeOrganization?.id, tableState.setPagination]);
+  }, [activeOrganization?.id, setPagination]);
 
   const { data: membersData, isPending: membersPending } = useListOrganizationMembers(authClient, {
-    enabled: !paged || tableState.ready,
-    placeholderData: paged ? keepPreviousData : undefined,
+    enabled: Boolean(activeOrganization?.id) && (!paged || tableState.ready),
     query: paged
       ? {
+          organizationId: activeOrganization?.id,
           limit: pagination.pageSize,
           offset: pagination.pageIndex * pagination.pageSize,
           ...(roleFilter === "all"
@@ -163,12 +163,17 @@ export function OrganizationMembers({
               }
             : {}),
         }
-      : undefined,
+      : {
+          organizationId: activeOrganization?.id,
+        },
   });
 
   // The signed-in user need not be on the loaded page, so their own role comes
   // from a dedicated endpoint rather than from the member list.
-  const { data: activeMemberRole } = useActiveMemberRole(authClient);
+  const { data: activeMemberRole } = useActiveMemberRole(authClient, {
+    query: { organizationId: activeOrganization?.id },
+    enabled: Boolean(activeOrganization?.id),
+  });
   const { data: session } = useSession(authClient);
   const owners = useListOrganizationMembers(authClient, {
     query: {
@@ -182,7 +187,9 @@ export function OrganizationMembers({
   });
 
   const canInvite = useHasPermission(authClient, {
+    organizationId: activeOrganization?.id,
     permissions: { invitation: ["create"] },
+    enabled: Boolean(activeOrganization?.id),
   });
   const canListMemberTeams = useHasPermission(authClient, {
     organizationId: activeOrganization?.id,
@@ -219,7 +226,7 @@ export function OrganizationMembers({
       total
     );
     if (pagination.pageIndex > lastPageIndex) {
-      tableState.setPagination((current) => ({
+      setPagination((current) => ({
         ...current,
         pageIndex: lastPageIndex,
       }));
@@ -229,8 +236,8 @@ export function OrganizationMembers({
     paged,
     pagination.pageIndex,
     pagination.pageSize,
+    setPagination,
     tableState.ready,
-    tableState.setPagination,
     total,
   ]);
 
@@ -390,7 +397,7 @@ export function OrganizationMembers({
                   {organizationLocalization.all}
                 </DropdownMenuRadioItem>
 
-                {Object.entries(roles).map(([role, label]) => (
+                {Object.entries(mergedRoles).map(([role, label]) => (
                   <DropdownMenuRadioItem key={role} value={role}>
                     {label}
                     {!paged &&
@@ -434,7 +441,7 @@ export function OrganizationMembers({
         {roleFilter !== "all" && (
           <Badge variant="secondary" className="w-fit gap-1">
             {organizationLocalization.role}:{" "}
-            <span className="capitalize">{roles[roleFilter] ?? roleFilter}</span>
+            <span className="capitalize">{mergedRoles[roleFilter] ?? roleFilter}</span>
             <Button
               aria-label={organizationLocalization.clear}
               className="text-muted-foreground size-4 rounded-sm"

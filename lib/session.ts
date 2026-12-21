@@ -1,8 +1,12 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 
 import { AppError } from "@/core/errors";
 import { auth } from "@/lib/auth";
+import type { AdminPermissions } from "@/lib/auth/admin-permissions";
+import type { OrganizationPermissions } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db";
 
 export type OrgContext = {
@@ -21,13 +25,15 @@ export type OrgContext = {
 /**
  * Read the current authenticated session from request headers in Server Components
  * or Server Actions. Returns `null` when unauthenticated.
+ * Memoized per request with React `cache()` so layout + page + helpers share one lookup.
  */
-export async function getServerSession() {
+export const getServerSession = cache(async () => {
+  await connection();
   const requestHeaders = await headers();
   return auth.api.getSession({
     headers: requestHeaders,
   });
-}
+});
 
 /**
  * Require a verified server session, redirecting unauthenticated requests to `/login`.
@@ -38,26 +44,6 @@ export async function requireServerSession(redirectTo?: string) {
   if (!session) {
     const target = redirectTo ? `/login?redirectTo=${encodeURIComponent(redirectTo)}` : "/login";
     redirect(target);
-  }
-
-  return session;
-}
-
-const ADMIN_ROLES = new Set(["admin", "superadmin"]);
-
-export function isAdminRole(role?: string | null): boolean {
-  return Boolean(role && ADMIN_ROLES.has(role));
-}
-
-/**
- * Require a verified server session with an admin/superadmin role.
- * Non-admin users are redirected to `/dashboard`.
- */
-export async function requireAdminSession(redirectTo = "/admin") {
-  const session = await requireServerSession(redirectTo);
-
-  if (!isAdminRole((session.user as { role?: string | null }).role)) {
-    redirect("/dashboard");
   }
 
   return session;
@@ -127,4 +113,100 @@ export async function requireOrgContext(): Promise<OrgContext> {
     organizationId,
     role: membership.role,
   };
+}
+
+/**
+ * Check whether the current user holds the given organization permissions
+ * (evaluated via Better Auth, supporting both built-in and custom roles).
+ */
+export async function hasOrgPermission(
+  permissions: OrganizationPermissions,
+  organizationId?: string
+): Promise<boolean> {
+  const requestHeaders = await headers();
+
+  try {
+    const result = await auth.api.hasPermission({
+      headers: requestHeaders,
+      body: {
+        ...(organizationId ? { organizationId } : {}),
+        permissions,
+      },
+    });
+
+    return result.success;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Require an authenticated organization context AND the specified Better Auth permissions.
+ * Throws `AppError.unauthorized()` or `AppError.forbidden()` on failure.
+ */
+export async function requireOrgPermission(
+  permissions: OrganizationPermissions
+): Promise<OrgContext> {
+  const context = await requireOrgContext();
+  const allowed = await hasOrgPermission(permissions, context.organizationId);
+
+  if (!allowed) {
+    throw AppError.forbidden();
+  }
+
+  return context;
+}
+
+/**
+ * Check whether the current user holds the given platform-wide Better Auth admin permissions.
+ */
+export async function hasAdminPermission(permissions: AdminPermissions): Promise<boolean> {
+  await connection();
+  const requestHeaders = await headers();
+
+  try {
+    const result = await auth.api.userHasPermission({
+      headers: requestHeaders,
+      body: { permissions },
+    });
+
+    return result.success;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Require an authenticated Super Admin / Admin session for Server Components,
+ * redirecting non-admin users away from `/admin` routes.
+ */
+export async function requireAdminSession(redirectTo = "/admin") {
+  const session = await requireServerSession(redirectTo);
+  const allowed = await hasAdminPermission({ user: ["list"] });
+
+  if (!allowed) {
+    redirect("/dashboard");
+  }
+
+  return session;
+}
+
+/**
+ * Require an authenticated session AND platform Better Auth admin permission
+ * for Server Actions or API routes. Throws `AppError.unauthorized()` / `AppError.forbidden()`.
+ */
+export async function requireAdminPermission(permissions: AdminPermissions) {
+  const session = await getServerSession();
+
+  if (!session) {
+    throw AppError.unauthorized();
+  }
+
+  const allowed = await hasAdminPermission(permissions);
+
+  if (!allowed) {
+    throw AppError.forbidden();
+  }
+
+  return session;
 }

@@ -4,7 +4,10 @@ import type { ComponentProps } from "react";
 
 import type { OrganizationAuthClient } from "@better-auth-ui/core/plugins/organization";
 import { useAuth } from "@better-auth-ui/react";
-import { useHasPermission } from "@better-auth-ui/react/plugins/organization";
+import {
+  useActiveOrganization,
+  useHasPermission,
+} from "@better-auth-ui/react/plugins/organization";
 import { cn } from "cn";
 
 import { Card, CardContent } from "@/components/ui/card";
@@ -31,11 +34,14 @@ export function OrganizationDangerZone({
   ...props
 }: OrganizationDangerZoneProps & ComponentProps<"div">) {
   const { authClient, localization } = useAuth<OrganizationAuthClient>();
+  const { data: activeOrganization } = useActiveOrganization(authClient);
 
   const { data: deletePermission, isPending: deletePermissionPending } = useHasPermission(
     authClient,
     {
+      organizationId: activeOrganization?.id,
       permissions: { organization: ["delete"] },
+      enabled: Boolean(activeOrganization?.id),
     }
   );
 
