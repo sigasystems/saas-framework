@@ -1,13 +1,19 @@
+import { stripe } from "@better-auth/stripe";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { admin, organization } from "better-auth/plugins";
+import Stripe from "stripe";
 
+import { logAudit } from "@/lib/audit";
 import { ADMIN_ROLE_KEYS, adminAccessControl, adminRoles } from "@/lib/auth/admin-permissions";
 import { ac, roles } from "@/lib/auth/permissions";
+import { getStripePlans, isStripeConfigured } from "@/lib/billing";
 import { prisma } from "@/lib/db";
 import { sendAuthEmail } from "@/lib/email";
 import { getEnv } from "@/lib/env";
+import { logger } from "@/lib/logger";
 
 const env = getEnv();
 const adminUserIds = (env.ADMIN_USER_IDS ?? "")
@@ -39,10 +45,62 @@ const socialProviders = {
     : {}),
 };
 
+const AUDITED_PATH_PREFIXES = [
+  "/sign-in",
+  "/sign-up",
+  "/sign-out",
+  "/reset-password",
+  "/organization/",
+  "/admin/",
+];
+
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
+  logger: {
+    level: env.NODE_ENV === "production" ? "warn" : "debug",
+    log(level, message, ...args) {
+      logger[level]({ source: "better-auth", args }, message);
+    },
+  },
+  hooks: {
+    after: createAuthMiddleware(async (ctx) => {
+      if (!AUDITED_PATH_PREFIXES.some((prefix) => ctx.path.startsWith(prefix))) {
+        return;
+      }
+      if (ctx.context.returned instanceof Error) {
+        return;
+      }
+
+      const session = ctx.context.session ?? ctx.context.newSession;
+      const body = (ctx.body ?? {}) as Record<string, unknown>;
+      const targetId =
+        typeof body.userId === "string"
+          ? body.userId
+          : typeof body.roleName === "string"
+            ? body.roleName
+            : typeof body.invitationId === "string"
+              ? body.invitationId
+              : null;
+
+      await logAudit({
+        actorId: session?.user?.id ?? null,
+        actorEmail: session?.user?.email ?? (typeof body.email === "string" ? body.email : null),
+        organizationId:
+          (session?.session as { activeOrganizationId?: string | null } | undefined)
+            ?.activeOrganizationId ??
+          (typeof body.organizationId === "string" ? body.organizationId : null),
+        action: ctx.path.replace(/^\//, "").replaceAll("/", "."),
+        targetId,
+        ipAddress:
+          ctx.headers?.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+          ctx.headers?.get("x-real-ip") ??
+          null,
+        userAgent: ctx.headers?.get("user-agent") ?? null,
+      });
+    }),
+  },
   secret: env.BETTER_AUTH_SECRET,
   baseURL: appBaseUrl,
   account: {
@@ -130,6 +188,45 @@ export const auth = betterAuth({
         });
       },
     }),
+    ...(isStripeConfigured() && env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET
+      ? [
+          stripe({
+            stripeClient: new Stripe(env.STRIPE_SECRET_KEY),
+            stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
+            createCustomerOnSignUp: true,
+            subscription: {
+              enabled: true,
+              plans: getStripePlans,
+              authorizeReference: async ({ user, referenceId, action }) => {
+                if (referenceId === user.id) {
+                  return true;
+                }
+
+                const member = await prisma.member.findFirst({
+                  where: {
+                    organizationId: referenceId,
+                    userId: user.id,
+                  },
+                });
+
+                if (!member) {
+                  return false;
+                }
+
+                if (
+                  action === "upgrade-subscription" ||
+                  action === "cancel-subscription" ||
+                  action === "restore-subscription"
+                ) {
+                  return member.role === "owner" || member.role === "admin";
+                }
+
+                return true;
+              },
+            },
+          }),
+        ]
+      : []),
     nextCookies(),
   ],
 });

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
 
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
 
@@ -10,9 +11,13 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
     <div className="bg-muted/40 text-foreground flex min-h-svh flex-col">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-5 sm:px-6">
         <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-          <span className="bg-primary text-primary-foreground flex size-7 items-center justify-center rounded-lg">
-            <Sparkles className="size-3.5" />
-          </span>
+          <Image
+            src="/siga-logo.png"
+            alt="Siga Systems"
+            width={28}
+            height={28}
+            className="size-7 rounded-md object-contain"
+          />
           <span className="text-sm font-semibold">Siga</span>
         </Link>
 

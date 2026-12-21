@@ -145,3 +145,46 @@ model Invitation {
   @@index([email])
   @@map("invitation")
 }
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  actorId        String?
+  actorEmail     String?
+  organizationId String?
+  action         String
+  targetId       String?
+  ipAddress      String?
+  userAgent      String?
+  metadata       String?
+  createdAt      DateTime @default(now())
+
+  @@index([actorId])
+  @@index([organizationId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("auditLog")
+}
+
+model Subscription {
+  id                   String    @id
+  plan                 String
+  referenceId          String
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  status               String?   @default("incomplete")
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  cancelAtPeriodEnd    Boolean?  @default(false)
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
+  seats                Int?
+  billingInterval      String?
+  stripeScheduleId     String?
+
+  @@index([referenceId])
+  @@index([stripeCustomerId])
+  @@map("subscription")
+}

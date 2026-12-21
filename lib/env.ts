@@ -30,6 +30,13 @@ const serverEnvSchema = z.object({
   SMTP_PORT: z.coerce.number().int().positive().default(587),
   SMTP_USER: optionalString,
   SMTP_PASS: optionalString,
+
+  AUDIT_LOG_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
+  CRON_SECRET: optionalString,
+
+  STRIPE_SECRET_KEY: optionalString,
+  STRIPE_WEBHOOK_SECRET: optionalString,
+  STRIPE_PRO_PRICE_ID: optionalString,
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

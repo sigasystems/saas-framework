@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { Organization } from "@/components/auth/organization/organization";
 
-const ORGANIZATION_VIEWS = new Set(["settings", "people", "roles"]);
+const ORGANIZATION_VIEWS = new Set(["settings", "people", "roles", "teams"]);
 
 export function OrganizationLayoutClient({ children }: { children: ReactNode }) {
   const pathname = usePathname();

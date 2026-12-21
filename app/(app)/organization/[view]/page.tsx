@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-const ORGANIZATION_VIEWS = ["settings", "people", "roles"] as const;
+const ORGANIZATION_VIEWS = ["settings", "people", "roles", "teams"] as const;
 
 export function generateStaticParams() {
   return ORGANIZATION_VIEWS.map((view) => ({ view }));
