@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { getSessionCookie } from "better-auth/cookies";
-const PROTECTED_PREFIXES = ["/dashboard", "/settings", "/organization"];
+const PROTECTED_PREFIXES = ["/dashboard", "/settings", "/organization", "/admin"];
 
 function isProtectedPath(pathname: string): boolean {
   return PROTECTED_PREFIXES.some(
@@ -13,7 +13,6 @@ export function proxy(request: NextRequest) {
   const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-request-id", requestId);
-
   const { pathname, search } = request.nextUrl;
 
   if (isProtectedPath(pathname)) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import type { SettingsView } from "@better-auth-ui/core";
 import { useAuth, useAuthenticate } from "@better-auth-ui/react";
@@ -30,7 +30,7 @@ export type SettingsProps = {
  * @returns A JSX element rendering the settings layout and the selected settings panel
  */
 export function Settings({ className, view, path, hideNav }: SettingsProps) {
-  const { authClient, basePaths, localization, viewPaths, plugins, navigate } = useAuth();
+  const { authClient, basePaths, localization, viewPaths, plugins } = useAuth();
   useAuthenticate(authClient);
 
   if (!view && !path) {
@@ -58,6 +58,22 @@ export function Settings({ className, view, path, hideNav }: SettingsProps) {
     );
   }
 
+  const [visitedViews, setVisitedViews] = useState<Set<string>>(() => new Set([currentView]));
+
+  const isTabMounted = (tab: string) => tab === currentView || visitedViews.has(tab);
+
+  const switchTab = useCallback((nextView: string, targetPath: string) => {
+    setVisitedViews((prev) => {
+      if (prev.has(nextView)) return prev;
+      const next = new Set(prev);
+      next.add(nextView);
+      return next;
+    });
+    if (typeof window !== "undefined" && window.location.pathname !== targetPath) {
+      window.history.pushState(null, "", targetPath);
+    }
+  }, []);
+
   return (
     <Tabs value={currentView} className={cn("w-full gap-4 md:gap-6", className)}>
       <div className={cn(hideNav && "hidden")}>
@@ -66,9 +82,7 @@ export function Settings({ className, view, path, hideNav }: SettingsProps) {
             value="account"
             className="gap-1"
             onClick={() => {
-              navigate({
-                to: `${basePaths.settings}/${viewPaths.settings.account}`,
-              });
+              switchTab("account", `${basePaths.settings}/${viewPaths.settings.account}`);
             }}
           >
             <User2 className="text-muted-foreground" />
@@ -80,9 +94,7 @@ export function Settings({ className, view, path, hideNav }: SettingsProps) {
             value="security"
             className="gap-1"
             onClick={() => {
-              navigate({
-                to: `${basePaths.settings}/${viewPaths.settings.security}`,
-              });
+              switchTab("security", `${basePaths.settings}/${viewPaths.settings.security}`);
             }}
           >
             <Shield className="text-muted-foreground" />
@@ -98,9 +110,10 @@ export function Settings({ className, view, path, hideNav }: SettingsProps) {
                   value={settingsTab.view}
                   className="gap-1"
                   onClick={() => {
-                    navigate({
-                      to: `${basePaths.settings}/${plugin.viewPaths?.settings?.[settingsTab.view]}`,
-                    });
+                    switchTab(
+                      settingsTab.view,
+                      `${basePaths.settings}/${plugin.viewPaths?.settings?.[settingsTab.view]}`
+                    );
                   }}
                 >
                   {settingsTab.label}
@@ -110,12 +123,12 @@ export function Settings({ className, view, path, hideNav }: SettingsProps) {
         </TabsList>
       </div>
 
-      <TabsContent value="account" tabIndex={-1}>
-        <AccountSettings />
+      <TabsContent value="account" tabIndex={-1} keepMounted>
+        {isTabMounted("account") ? <AccountSettings /> : null}
       </TabsContent>
 
-      <TabsContent value="security" tabIndex={-1}>
-        <SecuritySettings />
+      <TabsContent value="security" tabIndex={-1} keepMounted>
+        {isTabMounted("security") ? <SecuritySettings /> : null}
       </TabsContent>
 
       {plugins.flatMap((plugin) =>
@@ -124,8 +137,9 @@ export function Settings({ className, view, path, hideNav }: SettingsProps) {
             key={`${plugin.id}-${settingsTab.view}`}
             value={settingsTab.view}
             tabIndex={-1}
+            keepMounted
           >
-            <settingsTab.component />
+            {isTabMounted(settingsTab.view) ? <settingsTab.component /> : null}
           </TabsContent>
         ))
       )}

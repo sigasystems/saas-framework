@@ -2,28 +2,37 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
+import {
+  type AdminAuthClient,
+  adminPlugin,
+  isImpersonatingSession,
+} from "@better-auth-ui/core/plugins/admin";
 import {
   memberRoleLabels,
   type OrganizationAuthClient,
   organizationPlugin,
 } from "@better-auth-ui/core/plugins/organization";
 import { useAuth, useAuthPlugin, useSession } from "@better-auth-ui/react";
+import { useAdminPermission, useStopImpersonating } from "@better-auth-ui/react/plugins/admin";
 import {
   useActiveMemberRole,
   useActiveOrganization,
   useHasPermission,
 } from "@better-auth-ui/react/plugins/organization";
+import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import {
   Building2,
   KeyRound,
   LayoutDashboard,
+  LayoutGrid,
   type LucideIcon,
   Menu,
   Settings,
   Shield,
+  ShieldAlert,
   Sparkles,
   User2,
   Users,
@@ -37,7 +46,7 @@ import { UserButton } from "@/components/auth/user/user-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { useOrganizationScopeSync } from "@/lib/auth/organization-scope";
+import { resetOrganizationCaches, useOrganizationScopeSync } from "@/lib/auth/organization-scope";
 import { authClient } from "@/lib/auth-client";
 
 type AppShellProps = {
@@ -114,6 +123,8 @@ function SidebarNav({
 
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   useOrganizationScopeSync();
 
@@ -121,13 +132,28 @@ export function AppShell({ children }: AppShellProps) {
     basePaths,
     localization: authLocalization,
     viewPaths,
-  } = useAuth<OrganizationAuthClient>();
+  } = useAuth<OrganizationAuthClient & AdminAuthClient>();
+  const { localization: adminLocalization } = useAuthPlugin(adminPlugin);
   const {
     dynamicAccessControl,
     localization: organizationLocalization,
     viewPaths: organizationViewPaths,
   } = useAuthPlugin(organizationPlugin);
   const { data: session } = useSession(authClient);
+
+  const { data: canAccessAdmin } = useAdminPermission(
+    authClient,
+    { user: ["list"] },
+    { enabled: Boolean(session?.user.id) }
+  );
+  const isImpersonating = isImpersonatingSession(session);
+  const stopImpersonating = useStopImpersonating(authClient, {
+    onSuccess: async (data) => {
+      await resetOrganizationCaches(queryClient, data.user.id, null);
+      router.push("/admin/users");
+      router.refresh();
+    },
+  });
 
   const { data: activeOrganization } = useActiveOrganization(authClient);
   const { data: activeMemberRole } = useActiveMemberRole(authClient, {
@@ -163,6 +189,24 @@ export function AppShell({ children }: AppShellProps) {
   const settingsOrgsHref = `${basePaths.settings}/${organizationViewPaths.settings.organizations}`;
 
   const getPageHeader = () => {
+    if (pathname.startsWith("/admin/users")) {
+      return {
+        title: adminLocalization.users,
+        description: adminLocalization.usersDescription,
+      };
+    }
+    if (pathname.startsWith("/admin/organizations")) {
+      return {
+        title: organizationLocalization.organizations,
+        description: organizationLocalization.organizationsDescription,
+      };
+    }
+    if (pathname.startsWith("/admin")) {
+      return {
+        title: adminLocalization.admin,
+        description: adminLocalization.overview,
+      };
+    }
     if (pathname.startsWith(settingsSecurityHref)) {
       return {
         title: authLocalization.settings.security,
@@ -263,6 +307,30 @@ export function AppShell({ children }: AppShellProps) {
         },
       ],
     },
+    ...(canAccessAdmin?.success
+      ? [
+          {
+            label: adminLocalization.admin,
+            items: [
+              {
+                href: "/admin",
+                label: adminLocalization.overview,
+                icon: LayoutGrid,
+              },
+              {
+                href: "/admin/users",
+                label: adminLocalization.users,
+                icon: Users,
+              },
+              {
+                href: "/admin/organizations",
+                label: organizationLocalization.organizations,
+                icon: Building2,
+              },
+            ],
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -386,6 +454,37 @@ export function AppShell({ children }: AppShellProps) {
             </nav>
           )}
         </header>
+
+        {isImpersonating && (
+          <div
+            role="status"
+            className="text-foreground border-b border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs sm:px-6 lg:px-8"
+          >
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <ShieldAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span className="truncate font-medium">
+                  {adminLocalization.impersonateUser}:{" "}
+                  <span className="font-semibold">{session?.user.name || session?.user.email}</span>
+                </span>
+                {stopImpersonating.error && (
+                  <span className="text-destructive truncate">
+                    {stopImpersonating.error.message}
+                  </span>
+                )}
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={stopImpersonating.isPending}
+                onClick={() => stopImpersonating.mutate(undefined)}
+              >
+                {adminLocalization.stopImpersonating}
+              </Button>
+            </div>
+          </div>
+        )}
 
         <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>

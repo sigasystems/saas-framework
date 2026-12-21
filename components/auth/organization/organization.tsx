@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   memberRoleLabels,
@@ -148,6 +148,27 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
     );
   }
 
+  const selectedView =
+    currentView === "roles" && !canReadRoles.isPending && !canReadRoles.data?.success
+      ? "settings"
+      : currentView;
+
+  const [visitedViews, setVisitedViews] = useState<Set<string>>(() => new Set([selectedView]));
+
+  const isTabMounted = (tab: string) => tab === selectedView || visitedViews.has(tab);
+
+  const switchTab = useCallback((nextView: string, targetPath: string) => {
+    setVisitedViews((prev) => {
+      if (prev.has(nextView)) return prev;
+      const next = new Set(prev);
+      next.add(nextView);
+      return next;
+    });
+    if (typeof window !== "undefined" && window.location.pathname !== targetPath) {
+      window.history.pushState(null, "", targetPath);
+    }
+  }, []);
+
   if (isPending) {
     return (
       <div className="flex min-h-[30vh] items-center justify-center">
@@ -160,10 +181,10 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
     return null;
   }
 
-  const selectedView =
-    currentView === "roles" && !canReadRoles.isPending && !canReadRoles.data?.success
-      ? "settings"
-      : currentView;
+  const orgPath = (segment: string) =>
+    slug
+      ? `${basePaths.organization}/${slugPrefix}${slug}/${segment}`
+      : `${basePaths.organization}/${segment}`;
 
   return (
     <div className={cn("flex w-full flex-col gap-4 md:gap-6", className)}>
@@ -197,11 +218,7 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
               value="settings"
               className="gap-1"
               onClick={() => {
-                navigate({
-                  to: slug
-                    ? `${basePaths.organization}/${slugPrefix}${slug}/${organizationViewPaths.organization.settings}`
-                    : `${basePaths.organization}/${organizationViewPaths.organization.settings}`,
-                });
+                switchTab("settings", orgPath(organizationViewPaths.organization.settings));
               }}
             >
               <SettingsIcon className="text-muted-foreground" />
@@ -214,11 +231,7 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
                 value="teams"
                 className="gap-1"
                 onClick={() => {
-                  navigate({
-                    to: slug
-                      ? `${basePaths.organization}/${slugPrefix}${slug}/${organizationViewPaths.organization.teams}`
-                      : `${basePaths.organization}/${organizationViewPaths.organization.teams}`,
-                  });
+                  switchTab("teams", orgPath(organizationViewPaths.organization.teams));
                 }}
               >
                 <TeamsIcon className="text-muted-foreground" />
@@ -232,11 +245,7 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
                 value="roles"
                 className="gap-1"
                 onClick={() => {
-                  navigate({
-                    to: slug
-                      ? `${basePaths.organization}/${slugPrefix}${slug}/${organizationViewPaths.organization.roles}`
-                      : `${basePaths.organization}/${organizationViewPaths.organization.roles}`,
-                  });
+                  switchTab("roles", orgPath(organizationViewPaths.organization.roles));
                 }}
               >
                 <RolesIcon className="text-muted-foreground" />
@@ -249,11 +258,7 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
                 key={tab.id}
                 value={tab.id}
                 onClick={() => {
-                  navigate({
-                    to: slug
-                      ? `${basePaths.organization}/${slugPrefix}${slug}/${tab.path}`
-                      : `${basePaths.organization}/${tab.path}`,
-                  });
+                  switchTab(tab.id, orgPath(tab.path));
                 }}
               >
                 {tab.label}
@@ -264,11 +269,7 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
               value="people"
               className="gap-1"
               onClick={() => {
-                navigate({
-                  to: slug
-                    ? `${basePaths.organization}/${slugPrefix}${slug}/${organizationViewPaths.organization.people}`
-                    : `${basePaths.organization}/${organizationViewPaths.organization.people}`,
-                });
+                switchTab("people", orgPath(organizationViewPaths.organization.people));
               }}
             >
               <UserIcon className="text-muted-foreground" />
@@ -278,27 +279,29 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
           </TabsList>
         </div>
 
-        <TabsContent value="settings" tabIndex={-1}>
-          <OrganizationSettings
-            key={activeOrganization.id}
-            organizationId={activeOrganization.id}
-            organizationSlug={activeOrganization.slug}
-          />
+        <TabsContent value="settings" tabIndex={-1} keepMounted>
+          {isTabMounted("settings") ? (
+            <OrganizationSettings
+              key={activeOrganization.id}
+              organizationId={activeOrganization.id}
+              organizationSlug={activeOrganization.slug}
+            />
+          ) : null}
         </TabsContent>
 
-        <TabsContent value="people" tabIndex={-1}>
-          <OrganizationPeople key={activeOrganization.id} />
+        <TabsContent value="people" tabIndex={-1} keepMounted>
+          {isTabMounted("people") ? <OrganizationPeople key={activeOrganization.id} /> : null}
         </TabsContent>
 
         {teams && (
-          <TabsContent value="teams" tabIndex={-1}>
-            <OrganizationTeams key={activeOrganization.id} />
+          <TabsContent value="teams" tabIndex={-1} keepMounted>
+            {isTabMounted("teams") ? <OrganizationTeams key={activeOrganization.id} /> : null}
           </TabsContent>
         )}
 
         {rolesEnabled && (
-          <TabsContent value="roles" tabIndex={-1}>
-            {canReadRoles.data?.success ? (
+          <TabsContent value="roles" tabIndex={-1} keepMounted>
+            {isTabMounted("roles") && canReadRoles.data?.success ? (
               <OrganizationRoles
                 key={activeOrganization.id}
                 organizationId={activeOrganization.id}
@@ -310,12 +313,14 @@ export function Organization({ className, hideNav, path, view }: OrganizationPro
         {extensionTabs.map((tab) => {
           const Extension = tab.component;
           return (
-            <TabsContent key={tab.id} value={tab.id} tabIndex={-1}>
-              <Extension
-                key={`${activeOrganization.id}-${tab.id}`}
-                organizationId={activeOrganization.id}
-                organizationSlug={activeOrganization.slug}
-              />
+            <TabsContent key={tab.id} value={tab.id} tabIndex={-1} keepMounted>
+              {isTabMounted(tab.id) ? (
+                <Extension
+                  key={`${activeOrganization.id}-${tab.id}`}
+                  organizationId={activeOrganization.id}
+                  organizationSlug={activeOrganization.slug}
+                />
+              ) : null}
             </TabsContent>
           );
         })}

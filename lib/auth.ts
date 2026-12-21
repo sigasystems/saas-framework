@@ -1,14 +1,19 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
-import { organization } from "better-auth/plugins";
+import { admin, organization } from "better-auth/plugins";
 
+import { ADMIN_ROLE_KEYS, adminAccessControl, adminRoles } from "@/lib/auth/admin-permissions";
 import { ac, roles } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/db";
 import { sendAuthEmail } from "@/lib/email";
 import { getEnv } from "@/lib/env";
 
 const env = getEnv();
+const adminUserIds = (env.ADMIN_USER_IDS ?? "")
+  .split(",")
+  .map((id) => id.trim())
+  .filter(Boolean);
 const appBaseUrl = (
   env.BETTER_AUTH_URL ??
   env.NEXT_PUBLIC_APP_URL ??
@@ -87,6 +92,13 @@ export const auth = betterAuth({
   },
   ...(Object.keys(socialProviders).length > 0 ? { socialProviders } : {}),
   plugins: [
+    admin({
+      ac: adminAccessControl,
+      roles: adminRoles,
+      defaultRole: "user",
+      adminRoles: [...ADMIN_ROLE_KEYS],
+      ...(adminUserIds.length > 0 ? { adminUserIds } : {}),
+    }),
     organization({
       ac,
       roles,
