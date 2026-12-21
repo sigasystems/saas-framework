@@ -20,9 +20,10 @@ model User {
   image         String?
   role          String?   @default("user")
   banned        Boolean?  @default(false)
-  banReason     String?
-  banExpires    DateTime?
-  createdAt     DateTime  @default(now())
+  banReason        String?
+  banExpires       DateTime?
+  stripeCustomerId String?
+  createdAt        DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   sessions      Session[]
   accounts      Account[]
